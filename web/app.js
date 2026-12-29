@@ -1,3 +1,4 @@
+(()=>{
 "use strict";
 const $ = id => document.getElementById(id);
 const all = q => Array.from(document.querySelectorAll(q));
@@ -38,50 +39,64 @@ function toast(msg,undo){
  toastTimer=setTimeout(()=>box.hidden=true,undo?6000:3200);
 }
 const desktop=!!window.desktopToken;
-const desktopCommand=msg=>window.ipc?.postMessage(msg);
-const token=new URLSearchParams(location.hash.slice(1)).get("pin")||new URLSearchParams(location.search).get("pin");
-let pin=desktop?"":token||localStorage.getItem("keyflow:pin")||"";
-if(token)history.replaceState(null,"","/");
+const desktopKey=window.desktopToken;
+delete window.desktopToken;
+const desktopCommand=msg=>{if(desktop)window.ipc?.postMessage(msg)};
+let session="",reviewId="";
+try{localStorage.removeItem("keyflow:pin")}catch{}
+if(location.search||location.hash)history.replaceState(null,"","/");
 let current={state:"idle",typed:0,total:0},editor=!desktop,connected=false,requestNo=0;
 let qrKey="",logsKey="",pending=false,ownJob=0,chars=[],lastState="";
-const busy=()=>["typing","countdown","paused"].includes(current.state);
+const busy=()=>current.waiting||["typing","countdown","paused"].includes(current.state);
 const names={code:"Code",shift:"Shift+Enter",enter:"Enter"};
 const labels={idle:"Idle",countdown:"Starting",typing:"Typing",paused:"Paused",done:"Completed",stopped:"Stopped"};
 const titles={idle:"Ready to type",typing:"Typing now",paused:"Typing paused",done:"Typing complete",stopped:"Typing stopped"};
 const pct=()=>current.total?Math.floor(100*current.typed/current.total):0;
-const title=()=>current.state==="countdown"?"Starting in "+current.countdown+"s":titles[current.state];
+const title=()=>current.waiting?"Awaiting PC approval":current.state==="countdown"?"Starting in "+current.countdown+"s":titles[current.state];
 function views(){
  $("desktopNav").hidden=!desktop;$("forget").hidden=desktop||!connected;
- $("dashboard").hidden=!desktop||editor;$("controller").hidden=!editor||(!connected&&!desktop&&!pin);
- $("login").hidden=desktop||connected||!!pin;
+ $("dashboard").hidden=!desktop||editor;$("controller").hidden=!editor||(!desktop&&!session);
+ $("login").hidden=desktop||!!session;
  $("open").lastChild.nodeValue=editor?"Dashboard":"Open controller";
  $("open").firstChild.replaceWith(icon(editor?"pulse":"keyboard"));
 }
 async function api(name,data){
- const headers=desktop?{"X-Desktop":window.desktopToken}:{"X-Pin":pin};
+ const headers={"X-KeyFlow":"1"};
+ if(desktop)headers["X-Desktop"]=desktopKey;
+ else if(session)headers.Authorization="Bearer "+session;
  if(data)headers["Content-Type"]="application/json";
- const res=await fetch("/api/"+name,{method:data?"POST":"GET",headers,body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(5000)});
+ const res=await fetch("/api/"+name,{method:data?"POST":"GET",headers,body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(8000),redirect:"error",credentials:"omit",cache:"no-store",mode:"same-origin"});
  if(!res.ok){
    const msg=(await res.json().catch(()=>null))?.error||"Could not complete the request.";
-   if(!desktop&&[401,429,403].includes(res.status)){disconnect(msg)}
+   if(!desktop&&res.status===401)disconnect(msg);
    throw Error(msg);
  }
  return name==="qr"?res.blob():res.json();
 }
 function disconnect(msg=""){
- pin="";localStorage.removeItem("keyflow:pin");connected=false;requestNo++;ownJob=0;
+ session="";connected=false;requestNo++;ownJob=0;current={state:"idle",typed:0,total:0};
+ clearTimeout(timer);timer=null;clearTimeout(toastTimer);$("toast").replaceChildren();$("toast").hidden=true;
+ all("dialog[open]").forEach(d=>d.close());
+ S.text="";chars=[];snips.length=0;snippets();$("snippet").value=$("text").value="";
+ text("before","");text("after","");$("pairs").checked=false;
  $("digits").value="";text("problem",msg);text("online","Not paired");$("online").classList.add("off");views();
 }
+window.addEventListener("pagehide",()=>{
+ if(desktop||!session)return;
+ const headers={"X-KeyFlow":"1","Content-Type":"application/json",Authorization:"Bearer "+session};
+ disconnect();
+ fetch("/api/disconnect",{method:"POST",headers,body:"{}",keepalive:true,redirect:"error",credentials:"omit",mode:"same-origin"}).catch(()=>{});
+});
 async function command(op,data={}){const resp=await api(op,data);await poll();return resp}
 async function poll(){
- if(!desktop&&!pin)return;
+ if(!desktop&&!session)return;
  const num=++requestNo;
  try{
    const job=await api("status");
    if(num!==requestNo)return;
-   if(!connected){connected=true;if(!desktop)localStorage.setItem("keyflow:pin",pin);views()}
+   if(!connected){connected=true;views()}
    current=job;
-   text("online",desktop?(job.desktop.phone?"Phone connected":job.desktop.lan?"Server online":"Desktop only"):"Connected");
+   text("online",desktop?(job.desktop.phone?"Controller paired":job.desktop.lan?"Server online":"Desktop only"):"Connected");
    $("online").classList.remove("off");
    if(desktop)dashboard(job);
    if(editor)render();
@@ -91,7 +106,7 @@ async function poll(){
    if(num!==requestNo)return;
    connected=false;text("online","Reconnecting");$("online").classList.add("off");
    $("go").disabled=true;
-   if(!desktop&&!$("login").hidden){disconnect("Can't reach the PC. Check Wi-Fi and try again.")}
+   text("info","Check Wi-Fi and confirm KeyFlow is running on your PC.");
  }
 }
 async function loop(){await poll();setTimeout(loop,busy()?270:1100)}
@@ -103,17 +118,43 @@ async function updateQr(key){
   if(old.startsWith("blob:"))URL.revokeObjectURL(old);
  }catch{qrKey=""}
 }
+async function review(request){
+ if(!request){
+   reviewId="";text("preview","");$("approval").close();return
+ }
+ if(reviewId===request.nonce)return;
+ const nonce=request.nonce;reviewId=nonce;
+ $("approve").disabled=true;text("preview","Loading request…");
+ text("description",request.length+" characters · "+names[request.mode]+(request.clean?" · Clears text after the cursor":""));
+ if(!$("approval").open)$("approval").showModal();
+ try{
+  const item=await api("preview",{nonce});
+  if(reviewId!==nonce)return;
+  text("preview",item.text);
+  text("description",$("description").textContent+" · "+item.delay+"s to focus your editor");
+  $("approve").disabled=false;
+ }catch{if(reviewId===nonce)text("preview","Preview unavailable. Decline and try again.")}
+}
+for(const op of ["approve","deny"])click(op,async()=>{
+ if(!reviewId)return;
+ $("approve").disabled=true;
+ await command(op,{nonce:reviewId});
+});
+$("approval").oncancel=e=>{e.preventDefault();$("deny").click()};
 function dashboard(j){
  const d=j.desktop;
  $("access").checked=d.lan;$("local").hidden=d.lan;$("pairing").hidden=$("expand").hidden=!d.lan;
- if(!d.lan&&$("big").open)$("big").close();
- text("url",d.url);text("pin",d.pin);text("host",j.host+"   ·   Port "+new URL(d.url).port);
- text("pairHint",d.url.includes("127.0.0.1")?"No network found. Connect to Wi-Fi and refresh in Settings.":"Scan with your phone’s camera on the same Wi-Fi network.");
- text("build","KeyFlow "+j.version+" · Windows x64 · Rust · "+j.host+" · "+d.url);
+  if(!d.lan&&$("big").open)$("big").close();
+ text("url",d.url);text("pin",d.pin||"—");text("host","Local port "+new URL(d.url).port);
+ text("pinLabel",d.pin?"Single-use PIN · "+d.seconds+"s left":d.phone?"Paired":"Generate a PIN to connect");
+ $("revoke").hidden=!d.phone;
+ text("pairHint","Scan on trusted Wi‑Fi, then enter the single-use PIN below.");
+ text("build","KeyFlow "+j.version+" · Windows x64 · Rust · "+d.url);
+ review(d.approval);
  text("state",labels[j.state]);$("state").dataset.state=j.state;
  document.querySelector(".version").textContent="v"+j.version;
- if(qrKey!==d.url+d.pin){qrKey=d.url+d.pin;updateQr(qrKey)}
- text("headline",title());text("summary",(j.message&&j.message!==title()?j.message:"")||(busy()?"Keep the destination window focused.":j.state==="done"?"All characters sent.":"Start from your phone or open the controller."));
+ if(!d.lan)qrKey="";else if(qrKey!==d.url){qrKey=d.url;updateQr(qrKey)}
+ text("headline",title());text("summary",(j.message&&j.message!==title()?j.message:"")||(busy()?"Keep the destination window focused.":j.state==="done"?"All characters sent.":"Open the controller to start a typing job."));
  text("count",j.typed.toLocaleString()+" / "+j.total.toLocaleString()+" characters");
  text("pct",pct()+"%");$("progress").value=pct();text("modeVal",names[j.mode]);text("cpsVal",j.cps+" CPS");text("wpm",Math.round(j.cps*12)+" WPM");
  $("pause").disabled=!["typing","paused"].includes(j.state);$("stop").disabled=!busy();
@@ -131,24 +172,46 @@ function dashboard(j){
 }
 $("pair").onsubmit=async e=>{
  e.preventDefault();if(pending)return;pending=true;
- pin=$("digits").value.trim();text("problem","");const b=e.target.querySelector("button");b.disabled=true;b.textContent="Connecting…";
- await poll();pending=false;b.disabled=false;b.textContent="Connect to PC";
+ const pin=$("digits").value.trim();$("digits").value="";text("problem","");const b=e.target.querySelector("button");b.disabled=true;b.textContent="Connecting…";
+ try{session=(await api("pair",{pin})).token;await poll()}
+ catch(err){disconnect(err.message||"Unable to pair. Check the connection.")}
+ finally{pending=false;b.disabled=false;b.textContent="Connect to PC";meta()}
 };
-click("forget",()=>disconnect());
+click("forget",async()=>{
+ try{await api("disconnect",{});disconnect()}
+ catch{disconnect("Disconnected locally. Revoke the session on your PC if it is still active.")}
+});
+click("revoke",()=>command("disconnect"));
 click("open",()=>{editor=!editor;views();render();scrollTo(0,0)});
 click("settings",()=>$("options").showModal());
 click("expand",()=>$("big").showModal());click("scan",()=>$("big").showModal());
-click("regen",()=>$("confirm").showModal());
+click("regen",async()=>{
+ if(current.desktop?.phone||current.desktop?.pin)$("confirm").showModal();
+ else await command("newpin");
+});
 click("newpin",async()=>{await command("newpin");$("confirm").close();toast("New PIN generated")});
-click("access",async()=>{await command("access")});click("enable",()=>command("access"));
-click("refresh",async()=>{await command("refresh");$("options").close();toast("Network address refreshed")});
+async function network(op,data){
+ $("access").disabled=true;text("networkError","");
+ try{await command(op,data);$("options").close()}
+ catch(e){text("networkError",e.message);$("tlsHelp").open=true;await poll()}
+ finally{$("access").disabled=false}
+}
+click("access",()=>network("access",{enabled:$("access").checked}));
+click("enable",()=>{$("tlsHelp").open=true;$("options").showModal()});
+click("refresh",()=>network("refresh",{}));
 click("clearLog",()=>command("clear"));
-for(const id of ["quit","hide","browser"])click(id,()=>desktopCommand(id));
+for(const id of ["quit","hide"])click(id,()=>desktopCommand(id));
+for(const id of ["browser","localBrowser"])click(id,async()=>{
+ $("options").close();
+ if(current.desktop?.phone){toast("Disconnect the paired controller first.");return}
+ if(!current.desktop?.pin)await command("newpin");
+ desktopCommand("browser")
+});
 for(const id of ["pause","stop"])click(id,()=>command(id));
 all("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
 all("[data-copy]").forEach(b=>b.onclick=async()=>{
- const el=$(b.dataset.copy);
- try{await navigator.clipboard.writeText(el.textContent);toast(el.id==="pin"?"PIN copied":"Address copied")}
+ if(b.dataset.copy!=="url")return;const el=$("url");
+ try{await navigator.clipboard.writeText(el.textContent);toast("Address copied")}
  catch{window.getSelection().selectAllChildren(el);toast("Press Ctrl+C to copy the selection.")}
 });
 if(desktop)for(const id of ["tray","top","large"]){
@@ -162,10 +225,14 @@ document.addEventListener("keydown",e=>{
  if(e.key==="Enter"&&e.target===$("text")){e.preventDefault();$("go").click()}
 });
 
-const S={text:"",cps:14,mode:"code",delay:5,human:false,...read("keyflow:v2",{})};
-if(!Object.hasOwn(names,S.mode))S.mode="code";
-const persist=()=>save("keyflow:v2",S);
-const snips=read("keyflow:snips",[]);
+// Only non-sensitive preferences persist. Drafts and snippets stay in this page.
+const preferences=read("kf:prefs",{})||{};
+const S={text:"",cps:14,mode:"code",delay:5,human:preferences.human===true};
+if(Object.hasOwn(names,preferences.mode))S.mode=preferences.mode;
+if(Number.isInteger(preferences.cps)&&preferences.cps>=1&&preferences.cps<=200)S.cps=preferences.cps;
+if(Number.isInteger(preferences.delay)&&preferences.delay>=0&&preferences.delay<=60)S.delay=preferences.delay;
+const persist=()=>save("kf:prefs",{cps:S.cps,mode:S.mode,delay:S.delay,human:S.human});
+const snips=[];
 let timer,commitId;
 function meta(){
  const n=Array.from(S.text).length,lines=n?S.text.split("\n").length:0;
@@ -173,7 +240,7 @@ function meta(){
  const sec=Math.ceil(n/S.cps+(S.mode==="code"?.1*lines:0));
  text("estimate",n?"~"+(sec>59?Math.floor(sec/60)+"m ":"")+sec%60+"s":"");
  $("clean").disabled=$("clear").disabled=$("save").disabled=busy()||!n;
- $("go").disabled=pending||!connected||current.state==="countdown"||(!busy()&&!S.text.trim());
+ $("go").disabled=pending||!connected||current.waiting||current.state==="countdown"||(!busy()&&!S.text.trim());
 }
 function setText(value){
  S.text=value.replace(/\r\n?/g,"\n");$("text").value=S.text;persist();meta()
@@ -185,12 +252,13 @@ $("text").oninput=e=>{S.text=e.target.value;persist();meta()};
 click("clear",()=>replace("","Text cleared"));
 click("clean",()=>replace(S.text.replace(/\t/g,"    ").replace(/[ \t]+$/gm,""),"Indentation cleaned"));
 click("paste",async()=>{
- try{const t=await navigator.clipboard.readText();if(t)replace(t,"Text pasted");else toast("Clipboard is empty")}
+ const context=session;
+ try{const t=await navigator.clipboard.readText();if(context!==session||busy())return;if(t)replace(t,"Text pasted");else toast("Clipboard is empty")}
  catch{$("text").focus();toast("Long-press the editor or use Ctrl+V to paste.")}
 });
 function snippets(){
  $("items").replaceChildren();
- if(!snips.length){const p=document.createElement("p");p.textContent="Save text from the editor to reuse it here.";$("items").append(p)}
+ if(!snips.length){const p=document.createElement("p");p.textContent="Save text here until you disconnect or close this page.";$("items").append(p)}
  snips.forEach((item,i)=>{
   const row=document.createElement("div");row.className="row";
   const load=button(item.name,()=>{if(!busy()){replace(item.text,"Snippet loaded");$("text").focus()}});
@@ -199,10 +267,10 @@ function snippets(){
   row.append(load,del);$("items").append(row)
  });
 }
-function updateSnips(){save("keyflow:snips",snips);snippets()}
+function updateSnips(){snippets()}
 click("save",()=>{$("snippet").value=S.text.trim().split("\n")[0].slice(0,30);$("name").showModal();$("snippet").select()});
 $("saveForm").onsubmit=e=>{
- e.preventDefault();const name=$("snippet").value.trim();if(!name)return;
+ e.preventDefault();if(snips.length>=25)return toast("Keep up to 25 snippets per session.");const name=$("snippet").value.trim();if(!name)return;
  snips.unshift({name,text:S.text});updateSnips();$("name").close();toast("Snippet saved")
 };
 function options(){
@@ -223,7 +291,7 @@ function speed(val,send=false,slide=false){
  all("[data-cps]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.cps===S.cps));
  meta();if(!send)return;
  persist();clearTimeout(timer);
- if(busy()){
+ if(busy()&&!current.waiting){
   commitId=current.id;
   timer=setTimeout(async()=>{try{if(busy()&&commitId===current.id)await command("speed",{cps:S.cps})}catch(err){toast(err.message)}finally{timer=null}},140);
  }
@@ -237,7 +305,7 @@ const step=c=>c<20?1:c<60?5:10;
 click("faster",()=>speed(S.cps+step(S.cps),true));click("slower",()=>speed(S.cps-step(S.cps-1),true));
 click("go",async()=>{
  if(pending)return;
- if(busy()){await command("pause");return}
+ if(current.waiting)return;if(busy()){await command("pause");return}
  pending=true;meta();
  try{
   chars=Array.from(S.text);
@@ -247,7 +315,7 @@ click("go",async()=>{
 });
 click("halt",()=>command("stop"));
 function render(){
- const j=current,run=busy(),own=run&&j.id===ownJob;
+ const j=current,run=busy(),own=run&&!j.waiting&&j.id===ownJob;
  $("text").hidden=own;$("tape").hidden=!own;
  if(own){
   text("before",chars.slice(Math.max(0,j.typed-120),j.typed).join(""));
@@ -256,10 +324,14 @@ function render(){
  }
  $("text").readOnly=$("modes").disabled=$("human").disabled=$("paste").disabled=run;
  $("halt").hidden=$("bar").hidden=!run;$("bar").value=pct();
- if(run&&!timer&&j.cps!==S.cps)speed(j.cps);
- text("go",j.state==="countdown"?"Starting…":j.state==="typing"?"Pause":j.state==="paused"?"Resume":"Start typing");
- text("live",title()+(run?" · "+pct()+"%":""));
- text("info",run?names[j.mode]+" · "+j.typed+" / "+j.total+" · F8 stops":j.message||"Focus the destination on your PC before typing starts.");
+ if(run&&!j.waiting&&!timer&&j.cps!==S.cps)speed(j.cps);
+ text("go",j.waiting?"Awaiting PC":j.state==="countdown"?"Starting…":j.state==="typing"?"Pause":j.state==="paused"?"Resume":desktop?"Start typing":"Request typing");
+ text("live",title());
+ const details=names[j.mode]+" · "+j.typed+" / "+j.total+" · "+pct()+"%";
+ text("info",j.waiting?"Review the text on the KeyFlow dashboard within 60 seconds.":j.message&&j.message!==title()?j.message:run?details+" · F8 stops":j.state==="stopped"||j.state==="done"?details:desktop?"Focus the destination on your PC before typing starts.":"Your PC must approve the text before typing.");
+ for(const el of all("#items button"))el.disabled=run;
  options();meta()
 }
 $("text").value=S.text;snippets();options();speed(S.cps);views();loop();
+
+})();

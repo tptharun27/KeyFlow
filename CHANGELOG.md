@@ -1,5 +1,12 @@
 # KeyFlow Changelog
 
+## [2.1.0] - Security patch
+
+- Kept the desktop editor local by default. Optional phone access requires a trusted HTTPS certificate.
+- Added expiring single-use pairing PINs, short-lived sessions, rate limits and desktop review of each controller request.
+- Kept drafts and snippets in memory, tightened input and origin checks and added release dependency checks.
+- See [the security review](SECURITY-REVIEW.md) for test coverage, upgrade steps and remaining risks.
+
 ## [2.0.0] - Major update
 
 - Rebuilt KeyFlow Free for Windows x64 in Rust with a WebView2 dashboard, a responsive controller and a per-user installer.

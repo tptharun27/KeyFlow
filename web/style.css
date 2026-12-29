@@ -75,3 +75,13 @@ button[aria-pressed=true]{color:#97d9ff;background:#173e5f;border-color:#53bdff}
 #pairHint{max-width:260px;margin-inline:auto;text-wrap:balance}
 #summary{max-width:340px;text-wrap:pretty}
 @media(max-width:740px){.dock{box-shadow:0 -8px 0 var(--bg);margin-top:4px}.snippets{margin-bottom:8px}}
+#local{margin:32px auto 24px;max-width:260px}
+#local>svg{height:64px;width:64px;padding:12px;border:1px solid #305070;border-radius:18px;background:#152d49}
+#pin{font-size:21px;letter-spacing:3px}
+#pinLabel{display:block;margin-top:16px}
+#revoke{width:100%;margin-top:12px}
+#preview{overflow:auto;max-height:37vh;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;background:var(--bg);padding:12px;border-radius:8px;tab-size:4}
+#approval{width:min(94vw,610px)}
+#networkError{color:var(--red)}#tlsHelp code{overflow-wrap:anywhere}
+#digits{width:100%;border-radius:10px;border:1px solid #374c68;padding:12px;margin-top:8px;background:#091425}
+@media(max-width:740px){.prefs label,dialog button{min-height:44px}html{scroll-padding-bottom:150px}}
