@@ -1,16 +1,24 @@
 <img src="assets/mark.png" width="84" alt="KeyFlow logo">
 
-# KeyFlow Free
+# KeyFlow
 
-KeyFlow types text into the active Windows editor at a speed you choose. Write on your PC or send a draft from a paired browser and approve it on the desktop. No account or product key is required.
+KeyFlow types text into the active Windows editor at a speed you choose. Write on your PC or send a draft from a paired browser and approve it on the desktop.
 
-**[Download v2.1.1 for Windows x64](https://github.com/tptharun27/KeyFlow/releases/download/v2.1.1/KeyFlow-Free-2.1.1-Windows-x64-Setup.exe)** · [Release notes and SHA-256](https://github.com/tptharun27/KeyFlow/releases/tag/v2.1.1) · [Version history](CHANGELOG.md)
+**[Latest stable release](https://github.com/tptharun27/KeyFlow/releases/latest)** · [v2.1.2 installer and checksum](https://github.com/tptharun27/KeyFlow/releases/tag/v2.1.2) · [Version history](CHANGELOG.md)
+
+### New in v2.1.2 · Trusted phones
+
+1. Enable phone access using the [HTTPS setup guide](installer/Getting%20started.txt). Scan the QR code in your phone browser and enter the single-use PIN.
+2. On your PC, open **Settings → Trusted phones**. Match the browser ID on both screens, give the phone a name and click **Trust this phone**.
+3. Next time, scan the QR code in that browser and choose **Reconnect as trusted phone**. You still approve each typing request on your PC.
+
+Trust belongs to the browser profile at that HTTPS address. If you change browser, clear site data or change the address, pair again. Save up to 12 phones and connect one at a time. **Remove** revokes trust and stops any job from that phone. **Disconnect** ends only the current session.
 
 ## Install or upgrade
 
 1. Use Windows 10 x64 build 17763 or later, or Windows 11 x64. Quit earlier copies from the system tray. Save any drafts or snippets you want to keep.
-2. Download the **Setup.exe** asset. The installer is unsigned. To check the download, compare the output of `Get-FileHash .\KeyFlow-Free-2.1.1-Windows-x64-Setup.exe -Algorithm SHA256` with the checksum on the release page.
-3. Run Setup and launch **KeyFlow Free** from Start. Setup installs for your Windows account and downloads Microsoft Edge WebView2 if it is missing.
+2. Download the **Setup.exe** asset. The installer is unsigned. For v2.1.2, compare the output of `Get-FileHash .\KeyFlow-2.1.2-Windows-x64-Setup.exe -Algorithm SHA256` with the checksum on the release page.
+3. Run Setup and launch **KeyFlow** from Start. Setup installs for your Windows account and downloads Microsoft Edge WebView2 if it is missing.
 
 Upgrade from 2.0.0 before using a phone. Version 2.1.0 introduced HTTPS and approval on the PC. Old HTTP bookmarks no longer work. See [Getting started](installer/Getting%20started.txt) for migration, certificate setup and uninstall instructions.
 
@@ -27,7 +35,7 @@ Upgrade from 2.0.0 before using a phone. Version 2.1.0 introduced HTTPS and appr
 | Shift+Enter | Apps that use Shift+Enter for a new line | Sends Shift+Enter. Check the app's send shortcut first. |
 | Enter | Plain text | Sends Enter without code cleanup. |
 
-### Code mode in v2.1.1
+### Code mode
 
 KeyFlow now closes completion suggestions before Enter so a suggestion cannot take the place of a line break in the tested editors. Tabs expand to four spaces. Whitespace-only rows stay blank. The last line gets bracket cleanup even without a final newline.
 

@@ -1,6 +1,6 @@
-KeyFlow Free 2.1.1 for Windows x64
+KeyFlow 2.1.2 for Windows x64
 
-Open KeyFlow Free from Start. No product key or account is required.
+Open KeyFlow from Start.
 Quit older copies first, including any old tray instance.
 
 Type from this PC
@@ -25,7 +25,7 @@ phone already trusts for this PC's private IP address or DNS name.
 Use an existing trusted certificate or ask your network administrator for one.
 Do not ignore browser certificate warnings or share private keys.
 
-In %LOCALAPPDATA%\KeyFlow Free\tls on the PC, supply these files.
+In %LOCALAPPDATA%\KeyFlow\tls on the PC, supply these files.
   cert.pem   PEM server certificate followed by intermediate certificates
   key.pem    Matching PEM private key with no password, readable only by your
              Windows account and trusted system administrators
@@ -36,6 +36,16 @@ Make sure the name resolves to this PC on your trusted private Wi-Fi.
 In Settings, enable phone access. If a firewall prompt appears, allow only
 private networks. Do not forward the port. Scan the QR on the dashboard and
 enter the single-use PIN. The QR contains only the HTTPS address.
+
+Trusted phones
+Pair over HTTPS with a PIN first. On the PC open Settings > Trusted phones.
+Match the browser ID on both screens, give the phone a name and select
+Trust this phone. Next time, scan the QR in the same browser on the same
+HTTPS address and choose Reconnect as trusted phone. Only one controller
+can be connected. A new browser or cleared site data requires pairing again.
+Remove a phone in Settings to revoke trust and stop its active requests.
+The list in %LOCALAPPDATA%\KeyFlow\phones.json persists across reinstalls.
+Remove all trusted phones before uninstalling if you want to reset the list.
 
 Controller requests
 Check the complete text on the desktop. Decline anything unexpected.
@@ -55,5 +65,5 @@ Installing this update does not erase those earlier files or browser profiles.
 
 Exit and removal
 Closing normally leaves the app in the tray. To exit choose Quit KeyFlow or
-press Ctrl+Q on the dashboard. To uninstall, quit and remove KeyFlow Free in
+press Ctrl+Q on the dashboard. To uninstall, quit and remove KeyFlow in
 Installed apps. WebView2, browser data and user-provided TLS files are retained.

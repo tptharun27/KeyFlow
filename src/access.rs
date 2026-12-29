@@ -29,6 +29,7 @@ pub enum Role {
 }
 struct Session {
     token: String,
+    device: Option<(String, String)>,
     ip: IpAddr,
     issued: Instant,
     active: Instant,
@@ -121,6 +122,14 @@ impl Access {
     pub fn paired(&self) -> bool {
         self.session.is_some()
     }
+    pub fn device(&self) -> Option<&(String, String)> {
+        self.session.as_ref()?.device.as_ref()
+    }
+    pub fn attach(&mut self, key: String) {
+        if let Some(s) = &mut self.session {
+            s.device = Some((secret(), key));
+        }
+    }
     pub fn expired(&self) -> bool {
         self.session.as_ref().is_some_and(|s| {
             s.issued.elapsed().as_secs() >= 1800 || s.active.elapsed().as_secs() >= 600
@@ -141,16 +150,20 @@ impl Access {
             }
             return Err(BAD_AUTH);
         }
+        Ok(self.connect(peer))
+    }
+    pub fn connect(&mut self, peer: Peer) -> String {
         let token = secret();
         self.pin = None;
         self.session = Some(Session {
             token: token.clone(),
+            device: None,
             ip: peer.addr.ip(),
             issued: Instant::now(),
             active: Instant::now(),
         });
         self.commands = Window::new();
-        Ok(token)
+        token
     }
     pub fn authorize(&self, p: Peer, h: &HeaderMap) -> Result<Role, Failure> {
         let desktop = header(h, "x-desktop");
@@ -206,6 +219,7 @@ impl Access {
 impl Server {
     pub fn revoke(&mut self) {
         self.auth.revoke();
+        self.phones.clear_challenges();
         self.pending = None;
         if self.external_job {
             engine::stop(self, "Controller disconnected");

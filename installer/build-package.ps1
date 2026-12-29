@@ -39,7 +39,7 @@ foreach ($item in $pins.GetEnumerator()) {
     }
 }
 $version = (Get-Item dist\KeyFlow.exe).VersionInfo.ProductVersion
-if ($version -ne '2.1.1') {throw 'Update the installer version and notices before packaging another release.'}
+if ($version -ne '2.1.2') {throw 'Update the installer version and notices before packaging another release.'}
 if ((Get-FileHash 'dist\KeyFlow.exe').Hash -ne (Get-FileHash 'target\release\KeyFlow.exe').Hash) {
     throw 'The staged executable does not match the local release build.'
 }
@@ -50,7 +50,7 @@ python installer/notices.py
 if ($LASTEXITCODE -ne 0) {throw 'Failed to assemble third-party notices.'}
 & $compiler /Q installer/KeyFlow.iss
 if ($LASTEXITCODE -ne 0) {throw 'Installer compilation failed.'}
-$setup = Get-Item "dist\KeyFlow-Free-$version-Windows-x64-Setup.exe"
+$setup = Get-Item "dist\KeyFlow-$version-Windows-x64-Setup.exe"
 $digest = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash
 "$digest  $($setup.Name)" | Set-Content -Encoding ascii -LiteralPath "$($setup.FullName).sha256"
 Write-Output "Share $($setup.FullName)"

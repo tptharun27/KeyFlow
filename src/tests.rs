@@ -170,6 +170,21 @@ async fn request_checks_and_retention() {
     assert_eq!(state.events.len(), 100)
 }
 #[tokio::test]
+async fn trusted_phones_are_desktop_managed() {
+    let s = fixture();
+    let token = pair(&s);
+    for op in ["trust", "remove-phone"] {
+        call(&s, op, &token, json!({}), 403).await;
+    }
+    call(&s, "challenge", "", json!({}), 409).await;
+    assert!(
+        call(&s, "status", &token, json!({}), 200)
+            .await
+            .get("desktop")
+            .is_none()
+    );
+}
+#[tokio::test]
 async fn desktop_job_not_owned_by_controller() {
     let s = fixture();
     let token = pair(&s);
@@ -208,6 +223,7 @@ async fn browser_and_tls() {
     let secure = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let remote = secure.local_addr().unwrap().port();
     let state = Arc::new(Mutex::new(Server::new(local)));
+    state.lock().unwrap().phones = trust::Phones::load(dir.join("phones.json"));
     let admin = state.lock().unwrap().auth.admin.clone();
     let tls = network::tls_config(&dir).unwrap();
     let handle = tokio::spawn(network::serve(secure, state.clone(), Some((1, tls))));
@@ -221,6 +237,9 @@ async fn browser_and_tls() {
         .env("TEST_LOCAL", local.to_string())
         .env("TEST_HTTPS", remote.to_string())
         .status();
+    if dir.join("phones.json").exists() {
+        std::fs::remove_file(dir.join("phones.json")).unwrap();
+    }
     for file in ["key.pem", "cert.pem"] {
         std::fs::remove_file(dir.join(file)).unwrap()
     }

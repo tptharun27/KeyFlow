@@ -109,11 +109,16 @@ pub fn enable(state: Shared, port: u16) -> Result<Lan, &'static str> {
         return Err("This instance is limited to this PC.");
     }
     let ip = address().map_err(|_| "Connect to a private IPv4 network first.")?;
-    let dir = std::path::PathBuf::from(
+    let base = std::path::PathBuf::from(
         std::env::var_os("LOCALAPPDATA").ok_or("Local profile unavailable.")?,
-    )
-    .join("KeyFlow Free")
-    .join("tls");
+    );
+    let dir = base.join("KeyFlow").join("tls");
+    // Reuse existing certificates on upgrade without moving private keys.
+    let dir = if dir.exists() {
+        dir
+    } else {
+        base.join("KeyFlow Free").join("tls")
+    };
     let tls = tls_config(&dir)
         .ok_or("Set up a matching TLS certificate and key before enabling phone access.")?;
     let host = if dir.join("host.txt").exists() {

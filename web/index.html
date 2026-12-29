@@ -36,10 +36,13 @@
 </div>
 <footer><span id="host"></span><span class="push">KeyFlow <span class="version"></span></span></footer>
 </main>
-<section class="panel login" hidden id="login"><i data-i="shield"></i><h1>Connect to your PC</h1><p>Enter the six-digit PIN shown in KeyFlow.</p>
+<section class="panel login" hidden id="login"><i data-i="shield"></i><h1>Connect to your PC</h1>
+<button hidden id="reconnect">Reconnect as trusted phone</button>
+<p>Enter the six-digit PIN shown in KeyFlow.</p>
 <form id="pair"><label for="digits">Pairing PIN</label><input id="digits" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="000000" autocomplete="off">
 <button class="primary">Connect to PC</button><p role="alert" id="problem"></p></form></section>
 <main id="controller" hidden>
+<p hidden id="deviceCode"></p>
 <div class="editor">
 <section class="panel"><h2><i data-i="keyboard"></i>Editor <span class="push"></span><button id="paste" class="plain">Paste</button><button id="clean" class="plain" title="Expand tabs and trim line endings">Clean</button><button id="clear" class="plain">Clear</button></h2>
 <textarea id="text" autocomplete="off" aria-label="Text to type" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Type or paste your text here…"></textarea>
@@ -61,8 +64,19 @@
 <dialog id="options"><h2>Settings<button class="plain push" data-close aria-label="Close settings"><i data-i="x"></i></button></h2>
 <label class="between">Allow phones on this network<input id="access" type="checkbox" role="switch"></label>
 <p>Phone access requires HTTPS. Turning it off disconnects the controller.</p>
-<details id="tlsHelp"><summary>Set up a trusted certificate</summary><p>Place cert.pem and its matching key.pem in <code>%LOCALAPPDATA%\KeyFlow Free\tls</code>. For a DNS certificate, put its hostname in host.txt. Your phone must trust the certificate and resolve the address to this PC. Never bypass a certificate warning.</p></details>
+<details id="tlsHelp"><summary>Set up a trusted certificate</summary><p>Place cert.pem and its matching key.pem in <code>%LOCALAPPDATA%\KeyFlow\tls</code>. For a DNS certificate, put its hostname in host.txt. Your phone must trust the certificate and resolve the address to this PC. Never bypass a certificate warning.</p></details>
 <p role="alert" id="networkError"></p>
+<details id="phones"><summary>Trusted phones <span id="phoneCount"></span></summary>
+<p id="trustHint"></p>
+<form id="trustForm" hidden>
+<label for="phoneName">Phone name</label>
+<input id="phoneName" required maxlength="32" autocomplete="off" placeholder="My phone">
+<button class="primary">Trust this phone</button>
+</form>
+<p id="trustError" role="alert"></p>
+<div id="phoneList"></div>
+<p>Trusted browsers can reconnect without a PIN. You still approve every typing request. Removing a connected phone stops its jobs.</p>
+</details>
 <label class="between">Always on top<input id="top" type="checkbox" role="switch"></label>
 <label class="between">Close to system tray<input id="tray" type="checkbox" role="switch" checked></label>
 <label class="between">Large QR code<input id="large" type="checkbox" role="switch"></label>

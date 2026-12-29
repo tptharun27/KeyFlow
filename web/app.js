@@ -96,7 +96,8 @@ async function poll(){
    if(num!==requestNo)return;
    if(!connected){connected=true;views()}
    current=job;
-   text("online",desktop?(job.desktop.phone?"Controller paired":job.desktop.lan?"Server online":"Desktop only"):"Connected");
+   const active=job.desktop?.trust.saved.find(p=>p.active);
+   text("online",desktop?(active?active.name:job.desktop.phone?"Controller paired":job.desktop.lan?"Server online":"Desktop only"):"Connected");
    $("online").classList.remove("off");
    if(desktop)dashboard(job);
    if(editor)render();
@@ -143,12 +144,13 @@ for(const op of ["approve","deny"])click(op,async()=>{
 $("approval").oncancel=e=>{e.preventDefault();$("deny").click()};
 function dashboard(j){
  const d=j.desktop;
+ trustedPhones(d);
  $("access").checked=d.lan;$("local").hidden=d.lan;$("pairing").hidden=$("expand").hidden=!d.lan;
   if(!d.lan&&$("big").open)$("big").close();
  text("url",d.url);text("pin",d.pin||"—");text("host","Local port "+new URL(d.url).port);
  text("pinLabel",d.pin?"Single-use PIN · "+d.seconds+"s left":d.phone?"Paired":"Generate a PIN to connect");
  $("revoke").hidden=!d.phone;
- text("pairHint","Scan on trusted Wi‑Fi, then enter the single-use PIN below.");
+ text("pairHint",d.trust.saved.length?"Scan to reconnect or pair with a PIN.":"Scan on trusted Wi‑Fi, then enter the single-use PIN below.");
  text("build","KeyFlow "+j.version+" · Windows x64 · Rust · "+d.url);
  review(d.approval);
  text("state",labels[j.state]);$("state").dataset.state=j.state;
@@ -170,10 +172,94 @@ function dashboard(j){
   $("clearLog").disabled=!d.logs.length;
  }
 }
+// Keep the non-exportable signing key in this browser's origin-bound key store.
+const hex=buffer=>Array.from(new Uint8Array(buffer),n=>n.toString(16).padStart(2,"0")).join("");
+async function deviceKey(create){
+ if(location.protocol!=="https:"||!crypto.subtle||!window.indexedDB)return null;
+ const db=await new Promise((resolve,reject)=>{
+  const r=indexedDB.open("keyflow-device",1);
+  r.onupgradeneeded=()=>r.result.createObjectStore("keys");
+  r.onsuccess=()=>resolve(r.result);r.onerror=r.onblocked=()=>reject(Error("Browser storage unavailable."));
+ });
+ try{
+  const access=value=>new Promise((resolve,reject)=>{
+   const tx=db.transaction("keys",value?"readwrite":"readonly");
+   const store=tx.objectStore("keys");
+   const r=value?store.put(value,"phone"):store.get("phone");
+   tx.oncomplete=()=>resolve(r.result);tx.onabort=()=>reject(Error("Browser storage unavailable."));
+  });
+  let pair=await access();
+  if(!pair&&create){
+   pair=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);
+   await access(pair);
+  }
+  return pair?{key:hex(await crypto.subtle.exportKey("raw",pair.publicKey)),signer:pair.privateKey}:null;
+ }finally{db.close()}
+}
+function showDevice(device){
+ $("reconnect").hidden=$("deviceCode").hidden=!device;
+ text("deviceCode",device?"Browser ID · "+device.key.slice(2,10).toUpperCase():"");
+}
+if(!desktop)deviceKey(false).then(showDevice).catch(()=>{});
+async function prove(device){
+ const {nonce}=await api("challenge",{});
+ const message=new TextEncoder().encode("KeyFlow reconnect v1:"+nonce);
+ const signature=hex(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},device.signer,message));
+ return {key:device.key,signature,nonce};
+}
+click("reconnect",async()=>{
+ if(pending)return;
+ pending=true;$("reconnect").disabled=true;text("problem","");
+ try{
+  const device=await deviceKey(false);
+  if(!device)throw Error("Use a PIN to pair this browser.");
+  session=(await api("reconnect",await prove(device))).token;
+  await poll();
+ }catch(e){disconnect(e.message)}
+ finally{pending=false;$("reconnect").disabled=false;meta()}
+});
+let phonesView="";
+function trustedPhones(d){
+ const {ready,saved,current:phone}=d.trust;
+ const view=JSON.stringify([d.trust,d.phone,d.lan]);
+ if(view===phonesView)return;
+ phonesView=view;
+ text("phoneCount",saved.length);
+ text("trustError","");
+ const active=saved.find(p=>p.active);
+ $("trustForm").hidden=!ready||!phone||!!active;
+ $("phoneName").value="";
+ text("trustHint",!ready?"Phone storage unavailable. Check your Windows profile.":active?
+  active.name+" is connected.":phone?"Match browser ID "+phone.code.toUpperCase()+" on your phone before saving.":
+  d.phone?"To save a phone, pair over HTTPS with browser storage enabled.":
+  d.lan?"Scan the QR code and pair with a PIN to add a phone.":"Enable phone access and pair with a PIN to add a phone.");
+ $("phoneList").replaceChildren(...saved.map(p=>{
+  const item=document.createElement("div"),label=document.createElement("span");
+  label.textContent=p.name+" · "+p.code.toUpperCase();
+  const remove=button("Remove",async()=>{
+   remove.disabled=true;
+   try{await command("remove-phone",{id:p.id})}
+   catch(e){text("trustError",e.message);remove.disabled=false}
+  });
+  remove.setAttribute("aria-label","Remove "+p.name);
+  item.append(label,remove);return item;
+ }));
+}
+$("trustForm").onsubmit=async e=>{
+ e.preventDefault();
+ const submit=e.target.querySelector("button");submit.disabled=true;
+ try{await command("trust",{name:$("phoneName").value.trim(),session:current.desktop.trust.current.session})}
+ catch(err){text("trustError",err.message)}
+ finally{submit.disabled=false}
+};
 $("pair").onsubmit=async e=>{
  e.preventDefault();if(pending)return;pending=true;
  const pin=$("digits").value.trim();$("digits").value="";text("problem","");const b=e.target.querySelector("button");b.disabled=true;b.textContent="Connecting…";
- try{session=(await api("pair",{pin})).token;await poll()}
+ try{
+  const device=await deviceKey(true).catch(()=>null);
+  showDevice(device);
+  session=(await api("pair",{pin,proof:device?await prove(device):undefined})).token;await poll()
+ }
  catch(err){disconnect(err.message||"Unable to pair. Check the connection.")}
  finally{pending=false;b.disabled=false;b.textContent="Connect to PC";meta()}
 };

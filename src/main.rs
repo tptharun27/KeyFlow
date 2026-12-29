@@ -5,6 +5,7 @@ mod network;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod trust;
 use access::{Access, Failure, Role, header};
 use axum::{
     Extension, Json, Router,
@@ -34,6 +35,7 @@ struct Pending {
 pub struct Server {
     job: Job,
     auth: Access,
+    phones: trust::Phones,
     port: u16,
     lan: Option<Lan>,
     events: VecDeque<Value>,
@@ -45,6 +47,7 @@ impl Server {
         let mut state = Self {
             job: Job::default(),
             auth: Access::new(),
+            phones: trust::Phones::default(),
             port,
             lan: None,
             events: VecDeque::new(),
@@ -82,6 +85,7 @@ impl Server {
             out["version"] = json!(env!("CARGO_PKG_VERSION"));
             out["desktop"] = json!({
                 "url":self.url(),"lan":self.lan.is_some(),"phone":self.auth.paired(),"logs":self.events,
+                "trust":self.phones.status(self.auth.device()),
                 "pin":self.auth.pin.as_ref().map(|(n,_)|n),
                 "seconds":self.auth.pin.as_ref().map(|(_,t)|180_u64.saturating_sub(t.elapsed().as_secs())),
                 "approval":self.pending.as_ref().map(|p|json!({"nonce":p.nonce,"mode":p.request.newline,
@@ -150,6 +154,7 @@ const FORBIDDEN: Failure = (403, "Only the desktop can perform this action.");
 #[serde(deny_unknown_fields)]
 struct Pair {
     pin: String,
+    proof: Option<trust::Proof>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -200,7 +205,7 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
     {
         return Err((415, "Expected JSON."));
     }
-    if op != "pair" {
+    if !matches!(op, "pair" | "challenge" | "reconnect") {
         let mut s = state.lock().unwrap();
         s.expire();
         let role = s.auth.authorize(peer, h)?;
@@ -213,7 +218,11 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
             return Err(FORBIDDEN);
         }
     }
-    let limit = if op == "start" { 1_250_000 } else { 256 };
+    let limit = match op {
+        "start" => 1_250_000,
+        "pair" | "reconnect" | "trust" => 512,
+        _ => 256,
+    };
     let data = to_bytes(body, limit)
         .await
         .map_err(|_| (413, "Request too large."))?;
@@ -221,9 +230,41 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
     s.expire();
     // Recheck authority after awaiting the body. Revocation must win over an in-flight request.
     s.origin(peer, h)?;
+    if matches!(op, "challenge" | "reconnect") {
+        if peer.generation.is_none() || s.auth.paired() {
+            return Err((
+                409,
+                "Enable phone access and disconnect the current controller first.",
+            ));
+        }
+        if op == "challenge" {
+            if !parse::<serde_json::Map<String, Value>>(&data)?.is_empty() {
+                return Err(BAD);
+            }
+            let nonce = s.phones.challenge(peer)?;
+            return Ok(Json(json!({"nonce":nonce})).into_response());
+        }
+        let key = s.phones.verify(peer, parse(&data)?, true)?;
+        s.phones.clear_challenges();
+        let token = s.auth.connect(peer);
+        s.auth.attach(key);
+        s.log("Trusted phone connected");
+        return Ok(Json(json!({"token":token})).into_response());
+    }
     if op == "pair" {
         let p: Pair = parse(&data)?;
+        if p.proof.is_some() && peer.generation.is_none() {
+            return Err(BAD);
+        }
+        let device = p
+            .proof
+            .map(|proof| s.phones.verify(peer, proof, false))
+            .transpose()?;
         let token = s.auth.pair(peer, &p.pin)?;
+        s.phones.clear_challenges();
+        if let Some(key) = device {
+            s.auth.attach(key);
+        }
         s.log("Controller paired");
         return Ok(Json(json!({"token":token})).into_response());
     }
@@ -231,13 +272,33 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
     s.auth.action(role, op)?;
     if !matches!(
         op,
-        "status" | "start" | "speed" | "approve" | "deny" | "preview" | "access"
+        "status"
+            | "start"
+            | "speed"
+            | "approve"
+            | "deny"
+            | "preview"
+            | "access"
+            | "trust"
+            | "remove-phone"
     ) && !parse::<serde_json::Map<String, Value>>(&data)?.is_empty()
     {
         return Err(BAD);
     }
     match op {
         "status" => return Ok(Json(s.status(role)).into_response()),
+        "trust" if role == Role::Desktop => {
+            let active = s.auth.device().cloned().ok_or(BAD)?;
+            s.phones.add(active, parse(&data)?)?;
+            s.log("Phone trusted");
+        }
+        "remove-phone" if role == Role::Desktop => {
+            let key = s.phones.remove(parse(&data)?)?;
+            if s.auth.device().is_some_and(|(_, k)| k == &key) {
+                s.revoke()
+            }
+            s.log("Phone removed");
+        }
         "disconnect" => {
             s.revoke();
             s.log("Controller disconnected")
@@ -396,6 +457,13 @@ fn main() {
     let state = Arc::new(Mutex::new(Server::new(
         listener.local_addr().unwrap().port(),
     )));
+    if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+        state.lock().unwrap().phones = trust::Phones::load(
+            std::path::PathBuf::from(base)
+                .join("KeyFlow")
+                .join("phones.json"),
+        );
+    }
     runtime.spawn(network::serve(listener, state.clone(), None));
     let session = state.clone();
     runtime.spawn(async move {

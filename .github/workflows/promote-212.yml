@@ -1,0 +1,43 @@
+name: Promote KeyFlow v2.1.2
+on:
+  schedule:
+    # January 1 at 12:01 and 12:16 IST, with a final retry at 13:01.
+    - cron: '31,46 6 1 1 *'
+    - cron: '31 7 1 1 *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    if: github.repository == 'tptharun27/KeyFlow' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify assets and promote only after noon IST on January 1, 2027
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          now=$(date -u +%Y%m%d%H%M)
+          if (( now >= 202701011830 )); then exit 0; fi
+          api="repos/$GITHUB_REPOSITORY/releases"
+          release=$(gh api "$api/tags/v2.1.2")
+          jq -e '
+            .tag_name == "v2.1.2" and .draft == false and
+            (.assets | length == 2) and
+            any(.assets[]; .name == "KeyFlow-2.1.2-Windows-x64-Setup.exe" and
+              .digest == "sha256:68e0d57ffca902398048f0ef15e7bd6c635fdc9b6c50e48cfc7f108c6e8a97d0") and
+            any(.assets[]; .name == "KeyFlow-2.1.2-Windows-x64-Setup.exe.sha256" and
+              .digest == "sha256:6fd9a62bffd79d09ed6873b903ef84142a5e084a3038bb2c3b977f7b12239b39")
+          ' <<< "$release"
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]] || (( now < 202701010631 )); then
+            echo "Assets verified. No publication change during a manual check or before the release window."
+            exit 0
+          fi
+          if [[ $(jq -r .prerelease <<< "$release") != true ]]; then exit 0; fi
+          id=$(jq -r .id <<< "$release")
+          gh api --method PATCH "$api/$id" -F prerelease=false -f make_latest=true |
+            jq -e '.tag_name == "v2.1.2" and .prerelease == false'

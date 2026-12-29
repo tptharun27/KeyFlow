@@ -45,7 +45,8 @@ def browser(folder):
         b = pw.chromium.launch(channel="msedge", headless=True)
         errors=[]
         pc = b.new_page(viewport={'width':1060,'height':740})
-        phone = b.new_page(viewport={'width':360,'height':780})
+        # The remote test listener has a disposable certificate verified above.
+        phone = b.new_page(viewport={'width':360,'height':780},ignore_https_errors=True)
         for page in (pc,phone):
             page.set_default_timeout(6000)
             page.on('pageerror',lambda e:errors.append(str(e)))
@@ -69,9 +70,25 @@ def browser(folder):
         expect(pc.locator('#revoke')).to_be_hidden()
         pc.locator('#regen').click()
         expect(pc.locator('#pin')).to_have_text(re.compile(r'^\d{6}$'))
-        phone.goto(local)
+        phone.goto(remote)
         phone.locator('#digits').fill(pc.locator('#pin').inner_text())
         phone.locator('#pair button').click()
+        expect(phone.locator('#deviceCode')).to_be_visible()
+        code=phone.locator('#deviceCode').inner_text().split()[-1]
+        pc.locator('#settings').click()
+        pc.locator('#phones summary').click()
+        expect(pc.locator('#trustHint')).to_contain_text(code)
+        pc.locator('#phoneName').fill('Test Pixel')
+        pc.locator('#trustForm button').click()
+        expect(pc.locator('#phoneList')).to_contain_text('Test Pixel')
+        assert json.loads((folder/'phones.json').read_text())[0]['name']=='Test Pixel'
+        pc.locator('#options [data-close]').click()
+        phone.locator('#forget').click()
+        expect(pc.locator('#revoke')).to_be_hidden()
+        phone.reload()
+        with phone.expect_request(remote+'/api/reconnect') as signed:
+            phone.locator('#reconnect').click()
+        expect(pc.locator('#online')).to_have_text('Test Pixel')
         pairs = phone.locator('#pairs')
         expect(pairs).to_be_checked()
         pairs.uncheck()
@@ -102,9 +119,24 @@ def browser(folder):
         phone.locator('#login').wait_for()
         assert phone.locator('#text').input_value()==''
         assert not phone.locator('#items button').count()
+        try:
+            post('reconnect',signed.value.post_data_json)
+        except urllib.error.HTTPError as err:
+            assert err.code==401
+        else:
+            raise AssertionError("A consumed proof was accepted twice")
+        phone.locator('#reconnect').click()
+        expect(phone.locator('#controller')).to_be_visible()
+        pc.locator('#settings').click()
+        pc.locator('#phoneList button').click()
+        expect(pc.locator('#phoneList button')).to_have_count(0)
+        expect(phone.locator('#login')).to_be_visible()
+        phone.locator('#reconnect').click()
+        expect(phone.locator('#problem')).to_contain_text("could not reconnect")
+        assert json.loads((folder/'phones.json').read_text())==[]
         assert not errors,errors
         b.close()
-        print('Pairing, preview, rejection, snippet lifecycle, responsive UI and disconnect passed')
+        print('Pairing, enrollment, signed reconnect, approval, responsive UI and revocation passed')
 
 
 if __name__=='__main__':

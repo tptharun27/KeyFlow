@@ -82,6 +82,14 @@ button[aria-pressed=true]{color:#97d9ff;background:#173e5f;border-color:#53bdff}
 #revoke{width:100%;margin-top:12px}
 #preview{overflow:auto;max-height:37vh;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;background:var(--bg);padding:12px;border-radius:8px;tab-size:4}
 #approval{width:min(94vw,610px)}
+#phones{margin:14px 0;border-block:1px solid var(--line);padding:14px 0}
+#phones summary{cursor:pointer;font-weight:600}
+#phoneCount{color:var(--blue);margin-left:6px}
+#phoneList>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block:8px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#trustForm button{width:100%;margin-top:10px}
+#trustError{color:var(--red)}
+#deviceCode{grid-column:1/-1;margin:0;font-size:13px;letter-spacing:.04em;color:var(--blue)}
+#online{max-width:26vw;overflow-wrap:anywhere}
 #networkError{color:var(--red)}#tlsHelp code{overflow-wrap:anywhere}
 #digits{width:100%;border-radius:10px;border:1px solid #374c68;padding:12px;margin-top:8px;background:#091425}
 @media(max-width:740px){.prefs label,dialog button{min-height:44px}html{scroll-padding-bottom:150px}}

@@ -1,5 +1,5 @@
-#define Version "2.1.1"
-#define Product "KeyFlow Free"
+#define Version "2.1.2"
+#define Product "KeyFlow"
 #define Bootstrap "MicrosoftEdgeWebview2Setup.exe"
 
 [Setup]
@@ -10,8 +10,8 @@ AppVerName={#Product} {#Version}
 AppPublisher=KeyFlow
 VersionInfoVersion={#Version}.0
 VersionInfoProductName={#Product}
-VersionInfoDescription=KeyFlow Free installer
-DefaultDirName={localappdata}\Programs\KeyFlow Free
+VersionInfoDescription=KeyFlow installer
+DefaultDirName={localappdata}\Programs\KeyFlow
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 DisableWelcomePage=no
@@ -20,7 +20,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\dist
-OutputBaseFilename=KeyFlow-Free-{#Version}-Windows-x64-Setup
+OutputBaseFilename=KeyFlow-{#Version}-Windows-x64-Setup
 SetupIconFile=..\assets\app.ico
 UninstallDisplayIcon={app}\KeyFlow.exe
 UninstallDisplayName={#Product}
@@ -33,9 +33,9 @@ AllowNoIcons=yes
 UsePreviousTasks=yes
 
 [Messages]
-WelcomeLabel1=Install KeyFlow Free
-WelcomeLabel2=Use KeyFlow on this PC without a product key. Network access is off by default. Phone control requires a trusted HTTPS certificate and approval on this PC.%n%nSetup installs KeyFlow for your Windows account. If Microsoft Edge WebView2 is missing, setup downloads the runtime over the internet.%n%nQuit earlier versions before installing.
-FinishedHeadingLabel=KeyFlow Free is ready
+WelcomeLabel1=Install KeyFlow
+WelcomeLabel2=Use KeyFlow on this PC or connect a trusted phone. Network access is off by default. Phone control requires a trusted HTTPS certificate and approval on this PC.%n%nSetup installs KeyFlow for your Windows account. If Microsoft Edge WebView2 is missing, setup downloads the runtime over the internet.%n%nQuit earlier versions before installing.
+FinishedHeadingLabel=KeyFlow is ready
 FinishedLabel=Open the controller to type from this PC. To enable a phone, open Settings and follow the certificate instructions. Drafts and snippets last for the session.
 
 [Tasks]
@@ -48,16 +48,27 @@ Source: "..\dist\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Getting started.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Third-party notices.txt"; DestDir: "{app}"; Flags: ignoreversion
 
+#if Product == "KeyFlow"
+[InstallDelete]
+Type: files; Name: "{userprograms}\KeyFlow Free.lnk"; Check: IsUpgrade
+Type: files; Name: "{userdesktop}\KeyFlow Free.lnk"; Check: IsUpgrade
+#endif
+
 [Icons]
 Name: "{userprograms}\{#Product}"; Filename: "{app}\KeyFlow.exe"; WorkingDir: "{app}"
 Name: "{userdesktop}\{#Product}"; Filename: "{app}\KeyFlow.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\KeyFlow.exe"; WorkingDir: "{app}"; Description: "Open KeyFlow Free"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\KeyFlow.exe"; WorkingDir: "{app}"; Description: "Open KeyFlow"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const
   RuntimeKey = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function IsUpgrade: Boolean;
+begin
+  Result := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{420891E5-4B07-4B25-8EBE-61DCF945B99E}_is1');
+end;
 
 function HasRuntimeAt(Root: Integer): Boolean;
 var

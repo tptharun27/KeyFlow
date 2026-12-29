@@ -1,10 +1,10 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
-$setup = (Resolve-Path 'dist\KeyFlow-Free-2.1.1-Windows-x64-Setup.exe').Path
+$setup = (Resolve-Path 'dist\KeyFlow-2.1.2-Windows-x64-Setup.exe').Path
 $root = Join-Path $PWD ('target\packaging\validation-' + [Guid]::NewGuid().ToString('N'))
-$dest = Join-Path $root 'KeyFlow Free'
+$dest = Join-Path $root 'KeyFlow'
 $registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{420891E5-4B07-4B25-8EBE-61DCF945B99E}_is1'
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'KeyFlow Free.lnk'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'KeyFlow.lnk'
 $isolated = (Test-Path -LiteralPath $registration) -or (Test-Path -LiteralPath $shortcut)
 if (-not (Test-Path 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}')) {
     throw 'This test requires WebView2 to be present.'
@@ -19,7 +19,7 @@ if ($isolated) {
     $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) ($name + '.lnk')
     if ((Test-Path -LiteralPath $registration) -or (Test-Path -LiteralPath $shortcut)) {throw 'Test identity already exists.'}
     $source = [IO.File]::ReadAllText("$PSScriptRoot\KeyFlow.iss")
-    $source = $source.Replace('420891E5-4B07-4B25-8EBE-61DCF945B99E',$testId).Replace('#define Product "KeyFlow Free"',('#define Product "'+$name+'"'))
+    $source = $source.Replace('420891E5-4B07-4B25-8EBE-61DCF945B99E',$testId).Replace('#define Product "KeyFlow"',('#define Product "'+$name+'"'))
     $source = $source.Replace('[Setup]', ("[Setup]" + [Environment]::NewLine + "SourceDir=$PSScriptRoot"))
     if (-not $source.Contains(('AppId={{'+$testId+'}')) -or -not $source.Contains(('#define Product "'+$name+'"'))) {throw 'Invalid test identity.'}
     [IO.File]::WriteAllText("$root\test.iss",$source)
@@ -46,7 +46,7 @@ try {
             }
         }
         $entry = Get-ItemProperty -LiteralPath $registration
-        if ($entry.DisplayVersion -ne '2.1.1' -or $entry.InstallLocation.TrimEnd('\') -ne $dest) {
+        if ($entry.DisplayVersion -ne '2.1.2' -or $entry.InstallLocation.TrimEnd('\') -ne $dest) {
             throw 'Unexpected uninstaller registration'
         }
         if (-not (Test-Path -LiteralPath $shortcut)) {throw 'Missing Start menu shortcut'}

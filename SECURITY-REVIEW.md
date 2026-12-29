@@ -1,4 +1,4 @@
-# KeyFlow Free 2.1.0 security review
+# KeyFlow 2.1.0 security review
 
 This report documents the 2.1.0 review and its original test results. Use the [latest installer](https://github.com/tptharun27/KeyFlow/releases/latest) for new installations. Quit earlier copies first. Review the migration notes in [Getting started](installer/Getting%20started.txt).
 

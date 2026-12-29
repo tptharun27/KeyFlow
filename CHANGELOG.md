@@ -1,5 +1,10 @@
 # KeyFlow Changelog
 
+## [2.1.2] - Trusted phones
+
+- Name or remove trusted phones in Settings. Use the QR code to reconnect without another PIN.
+- Renamed the Windows app and installer to KeyFlow.
+
 ## [2.1.1] - Code mode bug fix
 
 - Dismiss completion suggestions before Enter, including when bracket cleanup is off. This fixes missing Python field declarations when an editor accepts a suggestion instead of inserting a new line.
@@ -16,7 +21,7 @@
 
 ## [2.0.0] - Major update
 
-- Rebuilt KeyFlow Free for Windows x64 in Rust with a WebView2 dashboard, a responsive controller and a per-user installer.
+- Rebuilt KeyFlow for Windows x64 in Rust with a WebView2 dashboard, a responsive controller and a per-user installer.
 - Removed product activation. Added a desktop editor, snippets, live speed changes and focus checks.
 - Historical snapshot only. The original Rust sources were overwritten before version control. This commit preserves the controller assets recovered from the 2.0.0 executable, the dependency lockfile and shared build resources. The full Rust source starts at 2.1.0.
 - Avoid running 2.0.0. Its LAN controller predates the HTTPS and desktop approval changes.
