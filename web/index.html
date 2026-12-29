@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KeyFlow</title><link rel="icon" href="mark.png"><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<body>
+<header><div class="bar"><div class="brand"><img src="mark.png" alt="">KeyFlow</div><div id="online" class="status" role="status">Connecting</div>
+<div class="push"></div>
+<div id="desktopNav" hidden class="row">
+<button id="open" class="primary"><i data-i="keyboard"></i>Open controller</button>
+<button id="hide" title="Minimize to tray (Ctrl+M)" aria-label="Minimize to tray"><i data-i="tray"></i></button>
+<button id="settings" title="Settings" aria-label="Settings"><i data-i="settings"></i></button></div>
+<button id="forget" hidden>Disconnect</button>
+</div></header>
+<main id="dashboard" hidden>
+<section class="panel pairing">
+<h2><i data-i="phone"></i>Phone pairing<button id="expand" aria-label="Enlarge QR code" title="Enlarge QR code" class="plain push"><i data-i="expand"></i></button></h2>
+<div id="pairing"><div class="scan"><button id="scan" title="Enlarge QR code"><img id="qr" alt="Pair with KeyFlow"></button></div>
+<p class="hint" id="pairHint">Scan with your phone’s camera<br>on the same Wi-Fi network.</p>
+<label for="url">Server address</label><div class="field"><output id="url"></output><button class="plain" data-copy="url" aria-label="Copy server address" title="Copy server address"><i data-i="copy"></i></button></div>
+<label for="pin">Pairing PIN</label><div class="field"><output id="pin"></output><button class="plain" data-copy="pin" aria-label="Copy PIN" title="Copy PIN"><i data-i="copy"></i></button><button class="plain" id="regen" aria-label="Generate new PIN" title="Generate new PIN"><i data-i="refresh"></i></button></div></div>
+<div id="local" hidden><i data-i="shield"></i><h2>Desktop only</h2><p>Phone access is off. You can still type from this PC.</p><button id="enable">Turn on phone access</button></div>
+</section>
+<div class="stack">
+<section class="panel monitor">
+<h2><i data-i="pulse"></i>Typing monitor <span class="push badge" id="state">Idle</span></h2>
+<div class="hero"><div><h1 id="headline" role="status">Ready to type</h1><p id="summary">Start from your phone or open the controller.</p></div><div class="keyboard" aria-hidden="true"></div></div>
+<div class="between stats"><span id="count">0 / 0 characters</span><b id="pct">0%</b></div>
+<progress id="progress" max="100" value="0" aria-label="Typing progress"></progress>
+<div class="metrics"><div><span>Typing mode</span><strong><i data-i="code"></i><span id="modeVal">Code</span></strong></div>
+<div><span>Speed</span><strong><i data-i="speed"></i><span id="cpsVal">14 CPS</span><small id="wpm">168 WPM</small></strong></div></div>
+<div class="transport"><button id="pause" disabled><i data-i="pause"></i><span>Pause</span><kbd>F9</kbd></button><button id="stop" class="danger" disabled><i data-i="stop"></i>Stop<kbd>F8</kbd></button></div>
+</section>
+<section class="panel activity"><h2><i data-i="list"></i>Activity<button class="plain push" id="clearLog"><i data-i="trash"></i>Clear</button></h2><div id="logs" tabindex="0"></div></section>
+</div>
+<footer><span id="host"></span><span class="push">KeyFlow <span class="version"></span></span></footer>
+</main>
+<section class="panel login" hidden id="login"><i data-i="shield"></i><h1>Connect to your PC</h1><p>Enter the six-digit PIN shown in KeyFlow.</p>
+<form id="pair"><label for="digits">Pairing PIN</label><input id="digits" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="000000" autocomplete="off">
+<button class="primary">Connect to PC</button><p role="alert" id="problem"></p></form></section>
+<main id="controller" hidden>
+<div class="editor">
+<section class="panel"><h2><i data-i="keyboard"></i>Editor <span class="push"></span><button id="paste" class="plain">Paste</button><button id="clean" class="plain" title="Expand tabs and trim line endings">Clean</button><button id="clear" class="plain">Clear</button></h2>
+<textarea id="text" aria-label="Text to type" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Type or paste your text here…"></textarea>
+<div id="tape" hidden><span id="before"></span><span id="after"></span></div>
+<div class="between stats"><span id="length"></span><span id="estimate"></span></div></section>
+<section class="panel snippets"><h2><i data-i="bookmark"></i>Snippets<button id="save" class="plain push">+ Save text</button></h2><div id="items"></div></section>
+</div>
+<section class="panel prefs"><h2><i data-i="settings"></i>Typing options</h2>
+<fieldset id="modes"><legend>Line breaks</legend><div class="segments"><button data-mode="code">Code</button><button data-mode="shift">Shift+Enter</button><button data-mode="enter">Enter</button></div>
+<p id="modeHint"></p><label class="between" id="pairOption">Clear auto-closed brackets<input type="checkbox" id="pairs" role="switch"></label></fieldset>
+<div class="between delay"><label for="delay">Start delay</label><div class="row"><button id="less" aria-label="Shorter delay">−</button><output id="delay"></output><button id="more" aria-label="Longer delay">+</button></div></div>
+<div class="between"><label for="speed">Speed</label><output id="rate"></output></div>
+<div class="row"><button id="slower" aria-label="Slower">−</button><input type="range" id="speed" min="0" max="100" step="1"><button id="faster" aria-label="Faster">+</button></div>
+<div class="presets"></div><label class="between">Human rhythm<input type="checkbox" id="human" role="switch"></label>
+</section>
+<section class="dock panel"><div><strong id="live" role="status"></strong><p id="info"></p><progress id="bar" max="100" value="0" hidden aria-label="Typing progress"></progress></div>
+<div class="row"><button id="go" class="primary">Start typing</button><button id="halt" class="danger" hidden>Stop</button></div></section>
+</main>
+<dialog id="options"><h2>Settings<button class="plain push" data-close aria-label="Close settings"><i data-i="x"></i></button></h2>
+<label class="between">Allow phones on this network<input id="access" type="checkbox" role="switch"></label>
+<p>Use only on trusted Wi-Fi. Local HTTP traffic is unencrypted.</p>
+<label class="between">Always on top<input id="top" type="checkbox" role="switch"></label>
+<label class="between">Close to system tray<input id="tray" type="checkbox" role="switch" checked></label>
+<label class="between">Large QR code<input id="large" type="checkbox" role="switch"></label>
+<button id="refresh"><i data-i="refresh"></i>Refresh network address</button>
+<button id="browser"><i data-i="external"></i>Open controller in browser</button>
+<details><summary>Build and system information</summary><p id="build"></p><p>F8 stops · F9 pauses or resumes<br>Ctrl+M minimizes · Ctrl+Q quits</p></details>
+<button id="quit" class="danger">Quit KeyFlow</button>
+</dialog>
+<dialog id="big"><button class="plain push" data-close aria-label="Close QR code"><i data-i="x"></i></button><img alt="Large pairing QR" id="bigQR"><p>Scan to connect on the same Wi-Fi.</p></dialog>
+<dialog id="confirm"><h2>Generate a new PIN?</h2><p>Typing will stop and paired devices will need to reconnect.</p><div class="row"><button data-close>Keep current PIN</button><button id="newpin" class="primary">Generate new PIN</button></div></dialog>
+<dialog id="name"><form id="saveForm"><label for="snippet">Snippet name</label><input id="snippet" required maxlength="80"><div class="row"><button type="button" data-close>Cancel</button><button class="primary">Save snippet</button></div></form></dialog>
+<div hidden id="toast" role="status"></div>
+</body></html>

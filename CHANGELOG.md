@@ -1,5 +1,12 @@
 # KeyFlow Changelog
 
+## [2.0.0] - Major update
+
+- Rebuilt KeyFlow Free for Windows x64 in Rust with a WebView2 dashboard, a responsive controller and a per-user installer.
+- Removed product activation. Added a desktop editor, snippets, live speed changes and focus checks.
+- Historical snapshot only. The original Rust sources were overwritten before version control. This commit preserves the controller assets recovered from the 2.0.0 executable, the dependency lockfile and shared build resources. The full Rust source starts at 2.1.0.
+- Avoid running 2.0.0. Its LAN controller predates the HTTPS and desktop approval changes.
+
 ## [1.2.0] - 2026-10-11
 
 ### 🚀 Major Features & Complete Revamp
