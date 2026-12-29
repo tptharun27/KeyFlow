@@ -1,6 +1,6 @@
 # KeyFlow Free 2.1.0 security review
 
-**Update before sharing.** The fixes are in KeyFlow-Free-2.1.0-Windows-x64-Setup.exe. They do not protect a running copy of 2.0.0. Save any needed text from the old version, choose Quit KeyFlow in the tray, then install 2.1.0. Stop using the older installer. Review the migration notes in [Getting started](installer/Getting%20started.txt).
+This report documents the 2.1.0 review and its original test results. Use the [latest installer](https://github.com/tptharun27/KeyFlow/releases/latest) for new installations. Quit earlier copies first. Review the migration notes in [Getting started](installer/Getting%20started.txt).
 
 ## Scope and security decisions
 

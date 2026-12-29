@@ -1,5 +1,12 @@
 # KeyFlow Changelog
 
+## [2.1.1] - Code mode bug fix
+
+- Dismiss completion suggestions before Enter, including when bracket cleanup is off. This fixes missing Python field declarations when an editor accepts a suggestion instead of inserting a new line.
+- Restore paced cleanup for automatic indentation and trailing brackets. Bracket cleanup defaults to on for Code mode and also runs on the final line without adding a newline. Use an empty editor because cleanup can remove text after the caret.
+- Expand tabs to four paced spaces, preserve blank rows and keep progress tied to the source text.
+- Add browser regression coverage in Ace and Monaco and check the desktop approval warning.
+
 ## [2.1.0] - Security patch
 
 - Kept the desktop editor local by default. Optional phone access requires a trusted HTTPS certificate.

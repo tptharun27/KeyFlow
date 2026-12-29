@@ -31,7 +31,7 @@ for line in graph.splitlines():
         text = path.read_text(encoding='utf-8-sig').strip()
         texts.setdefault(text, []).append(package)
 
-lines = ['KeyFlow Free 2.1.0','Third-party components and notices','']
+lines = ['KeyFlow Free 2.1.1','Third-party components and notices','']
 lines.extend(f'{p}   {inventory[p]}' for p in sorted(inventory))
 for license_text, packages in texts.items():
     lines.extend(['', '='*72, ', '.join(sorted(packages)), '', license_text])

@@ -155,35 +155,6 @@ fn key(vk: u16, scan: u16, flags: u32) -> INPUT {
         },
     }
 }
-fn keys(ch: char, mode: Mode) -> Vec<INPUT> {
-    let mut events = Vec::with_capacity(8);
-    let mut tap = |vk, shift| {
-        if shift {
-            events.push(key(VK_SHIFT, 0, 0))
-        }
-        events.push(key(vk, 0, 0));
-        events.push(key(vk, 0, KEYEVENTF_KEYUP));
-        if shift {
-            events.push(key(VK_SHIFT, 0, KEYEVENTF_KEYUP))
-        }
-    };
-    match ch {
-        '\n' => tap(VK_RETURN, mode == Mode::Shift),
-        '\t' if mode == Mode::Code => {
-            for _ in 0..4 {
-                tap(VK_SPACE, false)
-            }
-        }
-        '\t' => tap(VK_TAB, false),
-        _ => {
-            for &unit in ch.encode_utf16(&mut [0; 2]).iter() {
-                events.push(key(0, unit, KEYEVENTF_UNICODE));
-                events.push(key(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
-            }
-        }
-    }
-    events
-}
 fn send(events: &[INPUT]) -> bool {
     unsafe {
         SendInput(
@@ -270,6 +241,123 @@ fn deliver(
         return Some(s.job.cps);
     }
 }
+// Each chord goes through SendInput as a unit. Never leave Shift held across
+// a pause or focus check. The waits give the destination editor time to react.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stroke {
+    Text(char),
+    Tap(u16),
+    Select(u16),
+}
+
+impl Stroke {
+    fn events(self, mode: Mode) -> Vec<INPUT> {
+        let (vk, shift) = match self {
+            Stroke::Text('\n') => (VK_RETURN, mode == Mode::Shift),
+            Stroke::Text('\t') => (VK_TAB, false),
+            Stroke::Text(ch) => {
+                let mut events = Vec::with_capacity(4);
+                for &unit in ch.encode_utf16(&mut [0; 2]).iter() {
+                    events.push(key(0, unit, KEYEVENTF_UNICODE));
+                    events.push(key(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
+                }
+                return events;
+            }
+            Stroke::Tap(vk) => (vk, false),
+            Stroke::Select(vk) => (vk, true),
+        };
+        let flags = if matches!(vk, VK_HOME | VK_END) {
+            KEYEVENTF_EXTENDEDKEY
+        } else {
+            0
+        };
+        let mut events = Vec::with_capacity(4);
+        if shift {
+            events.push(key(VK_SHIFT, 0, 0));
+        }
+        events.push(key(vk, 0, flags));
+        events.push(key(vk, 0, flags | KEYEVENTF_KEYUP));
+        if shift {
+            events.push(key(VK_SHIFT, 0, KEYEVENTF_KEYUP));
+        }
+        events
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pace {
+    Fixed(u64),
+    Character { minimum_ms: u64 },
+}
+
+// Stream the same actions to the Windows driver and the editor regression test.
+// Progress counts input scalars, never helper keys or expanded spaces.
+fn plan(
+    text: &str,
+    mode: Mode,
+    clean_pairs: bool,
+    mut emit: impl FnMut(Stroke, Pace, Option<usize>) -> Option<()>,
+) -> Option<()> {
+    use Pace::{Character, Fixed};
+    use Stroke::{Select, Tap, Text};
+    let mut position = 0;
+    if mode != Mode::Code {
+        for ch in text.chars() {
+            position += 1;
+            emit(Text(ch), Character { minimum_ms: 5 }, Some(position))?;
+        }
+        return Some(());
+    }
+    for segment in text.split_inclusive('\n') {
+        let newline = segment.ends_with('\n');
+        let line = segment.strip_suffix('\n').unwrap_or(segment);
+        let blank = line.trim_matches([' ', '\t']).is_empty();
+        if blank {
+            position += line.len(); // spaces and tabs are ASCII
+        } else {
+            let mut indent = true;
+            for (offset, ch) in line.char_indices() {
+                position += 1;
+                indent &= matches!(ch, ' ' | '\t');
+                let stroke = if ch == '\t' {
+                    for _ in 0..3 {
+                        emit(Tap(VK_SPACE), Fixed(12), None)?;
+                    }
+                    Tap(VK_SPACE)
+                } else {
+                    Text(ch)
+                };
+                // Let a delayed suggestion open before dismissing it at high CPS.
+                let minimum_ms = if offset + ch.len_utf8() == line.len() {
+                    35
+                } else if indent || ch == '\t' {
+                    12
+                } else {
+                    7
+                };
+                emit(stroke, Character { minimum_ms }, Some(position))?;
+            }
+            // An accepted suggestion can consume Enter and leave Shift+Home
+            // on the source line. Dismiss suggestions even with trim off.
+            emit(Tap(VK_ESCAPE), Fixed(35), None)?;
+            if clean_pairs && line.contains(['(', '[', '{', '\'', '"', '\x60', '<']) {
+                // v1.2.0's cleanup also applies at EOF, without adding Enter.
+                emit(Select(VK_END), Fixed(50), None)?;
+                emit(Tap(VK_SPACE), Fixed(25), None)?;
+                emit(Tap(VK_BACK), Fixed(30), None)?;
+            }
+        }
+        if newline {
+            position += 1;
+            emit(Tap(VK_RETURN), Fixed(100), None)?;
+            emit(Tap(VK_SPACE), Fixed(28), None)?;
+            emit(Select(VK_HOME), Fixed(60), None)?;
+            emit(Tap(VK_BACK), Fixed(35), Some(position))?;
+        }
+    }
+    Some(())
+}
+
 fn run(
     shared: Shared,
     id: u64,
@@ -301,72 +389,45 @@ fn run(
     }
     let mut rng = rand::rng();
     let mut due = Instant::now();
-    let mut indent = true;
     let total = text.chars().count();
-
-    for (i, ch) in text.chars().enumerate() {
-        if ch == '\n' && mode == Mode::Code && clean_pairs {
-            let trim = [
-                key(VK_SHIFT, 0, 0),
-                key(VK_END, 0, KEYEVENTF_EXTENDEDKEY),
-                key(VK_END, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
-                key(VK_SHIFT, 0, KEYEVENTF_KEYUP),
-                key(VK_SPACE, 0, 0),
-                key(VK_SPACE, 0, KEYEVENTF_KEYUP),
-                key(VK_BACK, 0, 0),
-                key(VK_BACK, 0, KEYEVENTF_KEYUP),
-            ];
-            if deliver(&shared, id, target, &trim, &mut due, None).is_none() {
-                return;
+    let complete = plan(&text, mode, clean_pairs, |stroke, pace, count| {
+        let cps = deliver(&shared, id, target, &stroke.events(mode), &mut due, count)?;
+        match pace {
+            Pace::Fixed(ms) => {
+                thread::sleep(Duration::from_millis(ms));
+                due = Instant::now();
             }
-            thread::sleep(Duration::from_millis(30));
-        }
-        let Some(cps) = deliver(&shared, id, target, &keys(ch, mode), &mut due, Some(i + 1)) else {
-            return;
-        };
-        if ch == '\n' && mode == Mode::Code {
-            thread::sleep(Duration::from_millis(90));
-            let cleanup = [
-                key(VK_SPACE, 0, 0),
-                key(VK_SPACE, 0, KEYEVENTF_KEYUP),
-                key(VK_SHIFT, 0, 0),
-                key(VK_HOME, 0, KEYEVENTF_EXTENDEDKEY),
-                key(VK_HOME, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
-                key(VK_SHIFT, 0, KEYEVENTF_KEYUP),
-                key(VK_BACK, 0, 0),
-                key(VK_BACK, 0, KEYEVENTF_KEYUP),
-            ];
-            if deliver(&shared, id, target, &cleanup, &mut due, None).is_none() {
-                return;
-            }
-            due = Instant::now();
-        }
-        if i + 1 == total {
-            break;
-        }
-        indent = ch == '\n' || (indent && matches!(ch, ' ' | '\t'));
-        let mut gap = (1. / cps).max(if mode != Mode::Code {
-            0.005
-        } else if indent {
-            0.012
-        } else {
-            0.007
-        });
-        if human {
-            gap *= rng.random_range(0.55..1.55);
-            if ch == ' ' && rng.random_bool(0.1) {
-                gap += rng.random_range(0.05..0.18)
+            Pace::Character { minimum_ms } => {
+                if count == Some(total) && mode != Mode::Code {
+                    return Some(());
+                }
+                let mut gap = 1. / cps;
+                if human {
+                    gap *= rng.random_range(0.55..1.55);
+                    if stroke == Stroke::Text(' ') && rng.random_bool(0.1) {
+                        gap += rng.random_range(0.05..0.18)
+                    }
+                }
+                if mode == Mode::Code {
+                    // Never spend a delayed key's time budget on the next one.
+                    due = Instant::now();
+                }
+                due += Duration::from_secs_f64(gap).max(Duration::from_millis(minimum_ms));
+                if due > Instant::now() {
+                    thread::sleep(due.saturating_duration_since(Instant::now()));
+                } else {
+                    due = Instant::now();
+                }
             }
         }
-        due += Duration::from_secs_f64(gap);
-        if due > Instant::now() {
-            thread::sleep(due.saturating_duration_since(Instant::now()))
-        } else {
-            due = Instant::now()
-        }
+        Some(())
+    });
+    if complete.is_none() {
+        return;
     }
     let mut s = shared.lock().unwrap();
     if s.job.id == id && s.job.busy() {
+        s.job.typed = total;
         s.job.state = "done";
         s.log("Typing completed")
     }
@@ -376,9 +437,100 @@ fn run(
 mod tests {
     use super::*;
     #[test]
+    fn boundaries_and_cancel() {
+        use Stroke::*;
+        let mut output = vec![];
+        plan("x\n \t\n\tf()", Mode::Code, true, |step, _, _| {
+            output.push(step);
+            Some(())
+        })
+        .unwrap();
+        let reset = [Tap(VK_RETURN), Tap(VK_SPACE), Select(VK_HOME), Tap(VK_BACK)];
+        assert_eq!(&output[..2], &[Text('x'), Tap(VK_ESCAPE)]);
+        assert_eq!(output[2..10], reset.repeat(2));
+        assert_eq!(output[10..14], [Tap(VK_SPACE); 4]);
+        assert_eq!(
+            output[17..],
+            [Tap(VK_ESCAPE), Select(VK_END), Tap(VK_SPACE), Tap(VK_BACK)]
+        );
+        for mode in [Mode::Enter, Mode::Shift, Mode::Code] {
+            output.clear();
+            plan("f()\n", mode, false, |step, _, _| {
+                output.push(step);
+                Some(())
+            })
+            .unwrap();
+            assert!(!output.contains(&Select(VK_END)));
+            if mode != Mode::Code {
+                assert_eq!(output, [Text('f'), Text('('), Text(')'), Text('\n')]);
+            } else {
+                assert_eq!(output[3], Tap(VK_ESCAPE));
+            }
+        }
+        output.clear();
+        assert!(
+            plan("f()\nb", Mode::Code, true, |step, _, _| {
+                output.push(step);
+                (step != Select(VK_END)).then_some(())
+            })
+            .is_none()
+        );
+        assert_eq!(output.last(), Some(&Select(VK_END)));
+    }
+
+    #[test]
+    #[ignore = "Requires Python, Playwright, Edge and local Ace/Monaco packages"]
+    fn code_editors() {
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+        let source = "from dataclasses import dataclass\n\n@dataclass\nclass Vec2:\n    x: float\n    y: float\n  \t\n    def __add__(self, other: \"Vec2\") -> \"Vec2\":\n\t\treturn Vec2(self.x + other.x, self.y + other.y)";
+        let mut cases = vec![];
+        for (input, trim) in [
+            (source, true),
+            ("x: float\ny: float\n", false),
+            ("f([1, 2], {\n\t'a': 1\n})", true),
+        ] {
+            let mut actions = vec![];
+            plan(input, Mode::Code, trim, |step, pace, _| {
+                let ms = match pace {
+                    Pace::Fixed(ms) => ms,
+                    Pace::Character { minimum_ms } => minimum_ms,
+                };
+                let key = match step {
+                    Stroke::Text(c) => c.to_string(),
+                    Stroke::Tap(VK_RETURN) => "Enter".into(),
+                    Stroke::Tap(VK_ESCAPE) => "Escape".into(),
+                    Stroke::Tap(VK_SPACE) => "Space".into(),
+                    Stroke::Tap(VK_BACK) => "Backspace".into(),
+                    Stroke::Select(VK_HOME) => "Shift+Home".into(),
+                    Stroke::Select(VK_END) => "Shift+End".into(),
+                    _ => panic!("Unexpected code stroke"),
+                };
+                actions.push((key, ms));
+                Some(())
+            })
+            .unwrap();
+            cases.push((input, actions));
+        }
+        let mut child = Command::new("python")
+            .arg("tests/code_mode.py")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(&serde_json::to_vec(&cases).unwrap())
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+    #[test]
     fn events() {
+        let keys = |ch, mode| Stroke::Text(ch).events(mode);
         assert_eq!(keys('😀', Mode::Enter).len(), 4);
-        assert_eq!(keys('\t', Mode::Code).len(), 8);
         assert_eq!(keys('\t', Mode::Shift).len(), 2);
         assert_eq!(keys('\n', Mode::Shift).len(), 4);
         assert_eq!(keys('\n', Mode::Enter).len(), 2);

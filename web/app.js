@@ -78,7 +78,7 @@ function disconnect(msg=""){
  clearTimeout(timer);timer=null;clearTimeout(toastTimer);$("toast").replaceChildren();$("toast").hidden=true;
  all("dialog[open]").forEach(d=>d.close());
  S.text="";chars=[];snips.length=0;snippets();$("snippet").value=$("text").value="";
- text("before","");text("after","");$("pairs").checked=false;
+ text("before","");text("after","");$("pairs").checked=true;
  $("digits").value="";text("problem",msg);text("online","Not paired");$("online").classList.add("off");views();
 }
 window.addEventListener("pagehide",()=>{
@@ -237,7 +237,10 @@ let timer,commitId;
 function meta(){
  const n=Array.from(S.text).length,lines=n?S.text.split("\n").length:0;
  text("length",n.toLocaleString()+" characters · "+lines+" lines");
- const sec=Math.ceil(n/S.cps+(S.mode==="code"?.1*lines:0));
+ const code=S.mode==="code";
+ const trim=code&&$("pairs").checked?(S.text.match(/^.*[(\[{"'\x60<]/gm)||[]).length:0;
+ const overhead=code&&n ? .258*(lines-1)+.105*trim : 0;
+ const sec=Math.ceil(n/(code?Math.min(S.cps,143):S.cps)+overhead);
  text("estimate",n?"~"+(sec>59?Math.floor(sec/60)+"m ":"")+sec%60+"s":"");
  $("clean").disabled=$("clear").disabled=$("save").disabled=busy()||!n;
  $("go").disabled=pending||!connected||current.waiting||current.state==="countdown"||(!busy()&&!S.text.trim());
@@ -276,12 +279,12 @@ $("saveForm").onsubmit=e=>{
 function options(){
  all("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===S.mode));
  $("pairOption").hidden=S.mode!=="code";
- text("modeHint",{code:$("pairs").checked?"Use an empty editor. Each line break deletes text to the right of the cursor.":"Reset indentation on new lines. Turn off auto-pairing in your editor.",shift:"Use Shift+Enter for line breaks in chat apps.",enter:"Press Enter for each new line in plain text."}[S.mode]);
+ text("modeHint",{code:$("pairs").checked?"Start in an empty editor. Bracket cleanup clears text to the right of the cursor, including on the last line.":"Dismiss suggestions and reset indentation. Turn off bracket and quote pairing in your editor.",shift:"Use Shift+Enter for line breaks in chat apps.",enter:"Press Enter for each new line in plain text."}[S.mode]);
  text("delay",S.delay+" s");$("human").checked=S.human;
  $("less").disabled=busy()||S.delay===0;$("more").disabled=busy()||S.delay===60;
 }
-all("[data-mode]").forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;$("pairs").checked=false;persist();options();meta()});
-$("pairs").onchange=options;
+all("[data-mode]").forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;persist();options();meta()});
+$("pairs").onchange=()=>{options();meta()};
 for(const id of ["more","less"])click(id,()=>{S.delay=Math.max(0,Math.min(60,S.delay+(id==="more"?1:-1)));persist();options()});
 $("human").onchange=e=>{S.human=e.target.checked;persist()};
 function speed(val,send=false,slide=false){
@@ -309,7 +312,7 @@ click("go",async()=>{
  pending=true;meta();
  try{
   chars=Array.from(S.text);
-  const res=await api("start",{text:S.text,cps:S.cps,newline:S.mode,delay:S.delay,humanize:S.human,clean_pairs:$("pairs").checked});
+  const res=await api("start",{text:S.text,cps:S.cps,newline:S.mode,delay:S.delay,humanize:S.human,clean_pairs:S.mode==="code"&&$("pairs").checked});
   ownJob=res.id;await poll()
  }finally{pending=false;meta()}
 });

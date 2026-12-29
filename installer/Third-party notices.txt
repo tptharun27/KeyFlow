@@ -1,4 +1,4 @@
-﻿KeyFlow Free 2.1.0
+﻿KeyFlow Free 2.1.1
 Third-party components and notices
 
 atomic-waker-1.1.2   Apache-2.0 OR MIT

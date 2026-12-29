@@ -72,6 +72,14 @@ def browser(folder):
         phone.goto(local)
         phone.locator('#digits').fill(pc.locator('#pin').inner_text())
         phone.locator('#pair button').click()
+        pairs = phone.locator('#pairs')
+        expect(pairs).to_be_checked()
+        pairs.uncheck()
+        phone.locator('[data-mode=shift]').click()
+        expect(pairs).to_be_hidden()
+        phone.locator('[data-mode=code]').click()
+        expect(pairs).not_to_be_checked()
+        pairs.check()
         phone.locator('#text').fill("Sample text\t \nNext line")
         phone.locator('#clean').click()
         assert phone.locator('#text').input_value()=='Sample text\nNext line'
@@ -86,6 +94,7 @@ def browser(folder):
         phone.locator('#go').click()
         pc.locator('#approve:enabled').wait_for()
         assert pc.locator('#preview').text_content()=='Sample text\nNext line'
+        expect(pc.locator('#description')).to_contain_text('Clears text after the cursor')
         pc.locator('#deny').click()
         pc.locator('#approval').wait_for(state='hidden')
         assert phone.evaluate("Object.keys(localStorage).every(k=>k==='kf:prefs') && !JSON.stringify(localStorage).includes('Sample')")
