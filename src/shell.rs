@@ -28,7 +28,7 @@ pub fn report(s: &str) {
     }
 }
 static EVENTS: OnceLock<EventLoopProxy<String>> = OnceLock::new();
-fn emit(msg: &str) {
+pub(crate) fn emit(msg: &str) {
     if let Some(p) = EVENTS.get() {
         let _ = p.send_event(msg.to_owned());
     }
@@ -115,9 +115,15 @@ pub fn open(shared: Shared) {
     };
     let event_loop = EventLoopBuilder::<String>::with_user_event().build();
     let _ = EVENTS.set(event_loop.create_proxy());
+    let profile =
+        std::env::var_os("LOCALAPPDATA").map(|base| std::path::PathBuf::from(base).join("KeyFlow"));
+    let light = profile
+        .as_ref()
+        .and_then(|dir| std::fs::read_to_string(dir.join("theme.txt")).ok())
+        .is_some_and(|value| value.trim() == "light");
     let window = WindowBuilder::new()
         .with_title("KeyFlow")
-        .with_theme(Some(Theme::Dark))
+        .with_theme(Some(if light { Theme::Light } else { Theme::Dark }))
         .with_inner_size(LogicalSize::new(1060., 740.))
         .with_min_inner_size(LogicalSize::new(720., 520.))
         .build(&event_loop)
@@ -132,11 +138,7 @@ pub fn open(shared: Shared) {
         SetWindowSubclass(hwnd, Some(callback), 15, restart as usize) != 0
             && notify(hwnd, NIM_ADD, "KeyFlow • Ready")
     };
-    let path = std::env::var_os("LOCALAPPDATA").map(|p| {
-        std::path::PathBuf::from(p)
-            .join("KeyFlow Free")
-            .join("WebView")
-    });
+    let path = profile.as_ref().map(|dir| dir.join("WebView"));
     let mut ctx = WebContext::new(path);
     let allowed = url.clone();
     let ipc_origin = url.clone();
@@ -146,7 +148,7 @@ pub fn open(shared: Shared) {
         .with_devtools(false)
         .with_download_started_handler(|_, _| false)
         .with_initialization_script_for_main_only(
-            format!("if(location.href==='{url}')window.desktopToken='{admin}';"),
+            format!("if(location.href==='{url}'){{window.desktopToken='{admin}';window.lightTheme={light};}}"),
             true,
         )
         .with_navigation_handler(move |dest| dest == allowed)
@@ -155,7 +157,7 @@ pub fn open(shared: Shared) {
             if r.uri().to_string() == ipc_origin
                 && matches!(
                     r.body().as_str(),
-                    "hide" | "quit" | "browser" | "tray-on" | "tray-off" | "top-on" | "top-off"
+                    "hide" | "quit" | "browser" | "tray-on" | "tray-off" | "top-on" | "top-off" | "light" | "dark"
                 )
             {
                 emit(r.body())
@@ -190,6 +192,25 @@ pub fn open(shared: Shared) {
             _ => return,
         };
         match action.as_str() {
+            "light" | "dark" => {
+                window.set_theme(Some(if action == "light" {
+                    Theme::Light
+                } else {
+                    Theme::Dark
+                }));
+                if let Some(dir) = &profile {
+                    if std::fs::create_dir_all(dir)
+                        .and_then(|_| std::fs::write(dir.join("theme.txt"), &action))
+                        .is_err()
+                    {
+                        shared
+                            .lock()
+                            .unwrap()
+                            .log("Could not save the selected theme.");
+                    }
+                }
+            }
+            "paired" => window.set_minimized(true),
             "show" => {
                 window.set_visible(true);
                 window.set_minimized(false);

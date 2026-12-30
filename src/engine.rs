@@ -5,9 +5,10 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::UI::{
-    Input::KeyboardAndMouse::*,
-    WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroundWindow, GetWindowThreadProcessId},
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+#[cfg(not(test))]
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GA_ROOT, GetAncestor, GetForegroundWindow, GetWindowThreadProcessId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -107,20 +108,30 @@ pub fn check(r: &Request) -> Result<(), (u16, &'static str)> {
 pub fn start(
     shared: &Shared,
     s: &mut crate::Server,
-    r: Request,
+    mut r: Request,
+    phone: bool,
 ) -> Result<u64, (u16, &'static str)> {
     if s.job.busy() {
         return Err((409, "Already typing."));
     }
     check(&r)?;
-    let text = r.text.replace("\r\n", "\n").replace('\r', "\n");
+    // Remote Start is pressed with the editor already active. A notification
+    // stealing focus during the countdown must not redirect the job.
+    let target = phone.then(focus);
+    if target.is_some_and(|hwnd| hwnd <= 0) {
+        return Err((
+            409,
+            "Focus an editor on the PC before starting from your phone.",
+        ));
+    }
+    r.text = r.text.replace("\r\n", "\n").replace('\r', "\n");
     let delay = r.delay.unwrap_or(5).clamp(0, 60);
     let id = s.job.id + 1;
     s.job = Job {
         state: "countdown",
         id,
         typed: 0,
-        total: text.chars().count(),
+        total: r.text.chars().count(),
         mode: r.newline,
         cps: r.cps.unwrap_or(14.).clamp(1., 200.),
         countdown: delay,
@@ -132,7 +143,7 @@ pub fn start(
     ));
     let state = shared.clone();
     if thread::Builder::new()
-        .spawn(move || run(state, id, text, r.newline, r.humanize, delay, r.clean_pairs))
+        .spawn(move || run(state, id, r, delay, target))
         .is_err()
     {
         stop(s, "Could not start the typing worker.");
@@ -155,6 +166,7 @@ fn key(vk: u16, scan: u16, flags: u32) -> INPUT {
         },
     }
 }
+#[cfg(not(test))]
 fn send(events: &[INPUT]) -> bool {
     unsafe {
         SendInput(
@@ -164,6 +176,7 @@ fn send(events: &[INPUT]) -> bool {
         ) == events.len() as u32
     }
 }
+#[cfg(not(test))]
 fn focus() -> isize {
     unsafe {
         let hwnd = GetAncestor(GetForegroundWindow(), GA_ROOT);
@@ -178,6 +191,25 @@ fn focus() -> isize {
         }
     }
 }
+// Never inject into a user's foreground app during automated tests.
+#[cfg(test)]
+pub static TEST_OUTPUT: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+#[cfg(test)]
+fn focus() -> isize {
+    1
+}
+#[cfg(test)]
+fn send(events: &[INPUT]) -> bool {
+    let mut output = TEST_OUTPUT.lock().unwrap();
+    for event in events {
+        // All events are created by key() as keyboard input.
+        let k = unsafe { event.Anonymous.ki };
+        if k.dwFlags == KEYEVENTF_UNICODE {
+            output.push(k.wScan)
+        }
+    }
+    true
+}
 fn validate(s: &mut crate::Server, id: u64, target: isize) -> bool {
     if s.job.id != id || !s.job.busy() {
         return false;
@@ -186,6 +218,7 @@ fn validate(s: &mut crate::Server, id: u64, target: isize) -> bool {
         stop(s, "Focus changed. Select a target window and start again.");
         return false;
     }
+    #[cfg(not(test))]
     if unsafe {
         [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_SHIFT]
             .iter()
@@ -214,7 +247,8 @@ fn deliver(
         }
         if s.job.state == "paused" || focus() == -1 {
             if s.job.state == "paused" {
-                s.job.message = "Return to the original window and press F9 to resume.".into();
+                s.job.message =
+                    "Keep the original window focused. Use Resume or F9 to continue.".into();
                 in_app = None;
             } else {
                 s.job.message = "Select the original window to continue.".into();
@@ -358,15 +392,14 @@ fn plan(
     Some(())
 }
 
-fn run(
-    shared: Shared,
-    id: u64,
-    text: String,
-    mode: Mode,
-    human: bool,
-    delay: i64,
-    clean_pairs: bool,
-) {
+fn run(shared: Shared, id: u64, request: Request, delay: i64, target: Option<isize>) {
+    let Request {
+        text,
+        newline: mode,
+        humanize: human,
+        clean_pairs,
+        ..
+    } = request;
     for left in (1..=delay).rev() {
         {
             let mut s = shared.lock().unwrap();
@@ -377,7 +410,7 @@ fn run(
         }
         thread::sleep(Duration::from_secs(1))
     }
-    let target = focus();
+    let target = target.unwrap_or_else(focus);
     {
         let mut s = shared.lock().unwrap();
         if !validate(&mut s, id, target) {

@@ -1,4 +1,4 @@
-#define Version "2.1.2"
+#define Version "3.0.0"
 #define Product "KeyFlow"
 #define Bootstrap "MicrosoftEdgeWebview2Setup.exe"
 
@@ -7,7 +7,7 @@ AppId={{420891E5-4B07-4B25-8EBE-61DCF945B99E}
 AppName={#Product}
 AppVersion={#Version}
 AppVerName={#Product} {#Version}
-AppPublisher=KeyFlow
+AppPublisher=Tharun Pranav
 VersionInfoVersion={#Version}.0
 VersionInfoProductName={#Product}
 VersionInfoDescription=KeyFlow installer
@@ -21,7 +21,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\dist
 OutputBaseFilename=KeyFlow-{#Version}-Windows-x64-Setup
-SetupIconFile=..\assets\app.ico
+SetupIconFile=..\assets\keyflow-v3.ico
 UninstallDisplayIcon={app}\KeyFlow.exe
 UninstallDisplayName={#Product}
 WizardStyle=modern
@@ -34,9 +34,9 @@ UsePreviousTasks=yes
 
 [Messages]
 WelcomeLabel1=Install KeyFlow
-WelcomeLabel2=Use KeyFlow on this PC or connect a trusted phone. Network access is off by default. Phone control requires a trusted HTTPS certificate and approval on this PC.%n%nSetup installs KeyFlow for your Windows account. If Microsoft Edge WebView2 is missing, setup downloads the runtime over the internet.%n%nQuit earlier versions before installing.
+WelcomeLabel2=Use KeyFlow on this PC or connect a trusted phone. Network access is off by default. Use a trusted private network. Scan the QR code and confirm pairing on this PC.%n%nSetup installs KeyFlow for your Windows account. If Microsoft Edge WebView2 is missing, setup downloads the runtime over the internet.%n%nQuit earlier versions before installing.
 FinishedHeadingLabel=KeyFlow is ready
-FinishedLabel=Open the controller to type from this PC. To enable a phone, open Settings and follow the certificate instructions. Drafts and snippets last for the session.
+FinishedLabel=Choose Open editor to type from this PC. Choose Pair a phone and scan the QR code in KeyFlow for Android. Pairing lets the phone start typing without further prompts until the session ends.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

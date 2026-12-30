@@ -1,6 +1,13 @@
 # KeyFlow Changelog
 
-## [2.1.2] - Trusted phones
+## [3.0.0](https://github.com/tptharun27/KeyFlow/releases/tag/v3.0.0) - Windows and Android
+
+- Scan the Windows QR code in the new Android companion. Compare the six digits and approve the connection once per session. No certificate setup is required.
+- Start, pause, resume and stop jobs from your phone. Saved names help identify devices when reconnecting.
+- Switch between light and dark themes, collapse the sidebar and follow pairing and typing progress.
+- Check for newer stable GitHub releases in Settings on both platforms. Install v3 manually when upgrading from v2.
+
+## [2.1.2] - Trusted phones (retired prerelease)
 
 - Name or remove trusted phones in Settings. Use the QR code to reconnect without another PIN.
 - Renamed the Windows app and installer to KeyFlow.

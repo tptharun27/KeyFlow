@@ -31,6 +31,7 @@ struct Session {
     token: String,
     device: Option<(String, String)>,
     ip: IpAddr,
+    generation: Option<u64>,
     issued: Instant,
     active: Instant,
 }
@@ -159,6 +160,7 @@ impl Access {
             token: token.clone(),
             device: None,
             ip: peer.addr.ip(),
+            generation: peer.generation,
             issued: Instant::now(),
             active: Instant::now(),
         });
@@ -178,7 +180,9 @@ impl Access {
             .ok_or(BAD_AUTH)?;
         if !self.expired()
             && self.session.as_ref().is_some_and(|s| {
-                s.ip == p.addr.ip() && bool::from(token.as_bytes().ct_eq(s.token.as_bytes()))
+                s.generation == p.generation
+                    && s.ip == p.addr.ip()
+                    && bool::from(token.as_bytes().ct_eq(s.token.as_bytes()))
             })
         {
             return Ok(Role::Controller);
@@ -219,14 +223,14 @@ impl Access {
 impl Server {
     pub fn revoke(&mut self) {
         self.auth.revoke();
-        self.phones.clear_challenges();
-        self.pending = None;
+        self.link = crate::phone::Link::default();
         if self.external_job {
             engine::stop(self, "Controller disconnected");
             self.external_job = false
         }
     }
     pub fn expire(&mut self) {
+        self.link.expire();
         if self.auth.expired() {
             self.revoke();
             self.log("Controller session expired")
@@ -238,14 +242,6 @@ impl Server {
             .is_some_and(|(_, t)| t.elapsed().as_secs() >= 180)
         {
             self.auth.pin = None
-        }
-        if self
-            .pending
-            .as_ref()
-            .is_some_and(|p| p.since.elapsed().as_secs() >= 60)
-        {
-            self.pending = None;
-            self.log("Typing request expired")
         }
     }
     pub fn origin(&self, p: Peer, h: &HeaderMap) -> Result<(), Failure> {

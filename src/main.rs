@@ -2,10 +2,12 @@
 mod access;
 mod engine;
 mod network;
+mod phone;
 mod shell;
 #[cfg(test)]
 mod tests;
 mod trust;
+mod update;
 use access::{Access, Failure, Role, header};
 use axum::{
     Extension, Json, Router,
@@ -24,22 +26,17 @@ use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
-struct Pending {
-    request: engine::Request,
-    nonce: String,
-    since: Instant,
-}
 pub struct Server {
     job: Job,
     auth: Access,
     phones: trust::Phones,
+    link: phone::Link,
     port: u16,
     lan: Option<Lan>,
     events: VecDeque<Value>,
-    pending: Option<Pending>,
     external_job: bool,
 }
 impl Server {
@@ -48,10 +45,10 @@ impl Server {
             job: Job::default(),
             auth: Access::new(),
             phones: trust::Phones::default(),
+            link: phone::Link::default(),
             port,
             lan: None,
             events: VecDeque::new(),
-            pending: None,
             external_job: false,
         };
         state.log("KeyFlow started on this PC only");
@@ -80,16 +77,13 @@ impl Server {
         } else {
             json!(Job::default())
         };
-        out["waiting"] = json!(self.pending.is_some());
         if role == Role::Desktop {
             out["version"] = json!(env!("CARGO_PKG_VERSION"));
             out["desktop"] = json!({
                 "url":self.url(),"lan":self.lan.is_some(),"phone":self.auth.paired(),"logs":self.events,
-                "trust":self.phones.status(self.auth.device()),
+                "link":self.link.status(),"trust":self.phones.status(self.auth.device()),
                 "pin":self.auth.pin.as_ref().map(|(n,_)|n),
-                "seconds":self.auth.pin.as_ref().map(|(_,t)|180_u64.saturating_sub(t.elapsed().as_secs())),
-                "approval":self.pending.as_ref().map(|p|json!({"nonce":p.nonce,"mode":p.request.newline,
-                    "length":p.request.text.chars().count(),"clean":p.request.clean_pairs}))
+                "seconds":self.auth.pin.as_ref().map(|(_,t)|180_u64.saturating_sub(t.elapsed().as_secs()))
             });
         }
         out
@@ -139,12 +133,6 @@ async fn protect(
     ] {
         h.insert(key, value.parse().unwrap());
     }
-    if peer.generation.is_some() {
-        h.insert(
-            "strict-transport-security",
-            "max-age=31536000".parse().unwrap(),
-        );
-    }
     response
 }
 
@@ -154,7 +142,6 @@ const FORBIDDEN: Failure = (403, "Only the desktop can perform this action.");
 #[serde(deny_unknown_fields)]
 struct Pair {
     pin: String,
-    proof: Option<trust::Proof>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -186,6 +173,9 @@ async fn api(
     }
 }
 async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, Failure> {
+    if peer.generation.is_some() {
+        return Err(FORBIDDEN);
+    }
     let (parts, body) = req.into_parts();
     let h = &parts.headers;
     let op = parts.uri.path().strip_prefix("/api/").ok_or(BAD)?;
@@ -205,7 +195,7 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
     {
         return Err((415, "Expected JSON."));
     }
-    if !matches!(op, "pair" | "challenge" | "reconnect") {
+    if op != "pair" {
         let mut s = state.lock().unwrap();
         s.expire();
         let role = s.auth.authorize(peer, h)?;
@@ -220,80 +210,85 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
     }
     let limit = match op {
         "start" => 1_250_000,
-        "pair" | "reconnect" | "trust" => 512,
+        "trust" => 512,
         _ => 256,
     };
     let data = to_bytes(body, limit)
         .await
         .map_err(|_| (413, "Request too large."))?;
+    if op == "updates" {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Update {
+            install: Option<String>,
+        }
+        let query: Update = parse(&data)?;
+        {
+            let s = state.lock().unwrap();
+            if s.auth.authorize(peer, h)? != Role::Desktop {
+                return Err(FORBIDDEN);
+            }
+        }
+        if let Some(deadline) = parts.extensions.get::<network::UpdateDeadline>() {
+            deadline.extend();
+        }
+        return Ok(Json(update::run(state, query.install).await?).into_response());
+    }
     let mut s = state.lock().unwrap();
     s.expire();
     // Recheck authority after awaiting the body. Revocation must win over an in-flight request.
     s.origin(peer, h)?;
-    if matches!(op, "challenge" | "reconnect") {
-        if peer.generation.is_none() || s.auth.paired() {
-            return Err((
-                409,
-                "Enable phone access and disconnect the current controller first.",
-            ));
-        }
-        if op == "challenge" {
-            if !parse::<serde_json::Map<String, Value>>(&data)?.is_empty() {
-                return Err(BAD);
-            }
-            let nonce = s.phones.challenge(peer)?;
-            return Ok(Json(json!({"nonce":nonce})).into_response());
-        }
-        let key = s.phones.verify(peer, parse(&data)?, true)?;
-        s.phones.clear_challenges();
-        let token = s.auth.connect(peer);
-        s.auth.attach(key);
-        s.log("Trusted phone connected");
-        return Ok(Json(json!({"token":token})).into_response());
-    }
     if op == "pair" {
         let p: Pair = parse(&data)?;
-        if p.proof.is_some() && peer.generation.is_none() {
-            return Err(BAD);
-        }
-        let device = p
-            .proof
-            .map(|proof| s.phones.verify(peer, proof, false))
-            .transpose()?;
         let token = s.auth.pair(peer, &p.pin)?;
-        s.phones.clear_challenges();
-        if let Some(key) = device {
-            s.auth.attach(key);
-        }
+        s.link = phone::Link::default();
         s.log("Controller paired");
         return Ok(Json(json!({"token":token})).into_response());
     }
     let role = s.auth.authorize(peer, h)?;
+    operate(&state, s, role, op, &data)
+}
+fn operate(
+    state: &Shared,
+    mut s: std::sync::MutexGuard<'_, Server>,
+    role: Role,
+    op: &str,
+    data: &[u8],
+) -> Result<Response, Failure> {
     s.auth.action(role, op)?;
     if !matches!(
         op,
         "status"
             | "start"
             | "speed"
-            | "approve"
-            | "deny"
-            | "preview"
             | "access"
             | "trust"
             | "remove-phone"
-    ) && !parse::<serde_json::Map<String, Value>>(&data)?.is_empty()
+            | "accept-phone"
+            | "decline-phone"
+    ) && !parse::<serde_json::Map<String, Value>>(data)?.is_empty()
     {
         return Err(BAD);
     }
     match op {
         "status" => return Ok(Json(s.status(role)).into_response()),
+        "accept-phone" | "decline-phone" if role == Role::Desktop => {
+            let decision: Approval = parse(data)?;
+            s.link.decide(&decision.nonce, op == "accept-phone")?;
+            s.log(if op == "accept-phone" {
+                shell::emit("paired");
+                "Pairing approved"
+            } else {
+                "Pairing declined"
+            })
+        }
         "trust" if role == Role::Desktop => {
             let active = s.auth.device().cloned().ok_or(BAD)?;
-            s.phones.add(active, parse(&data)?)?;
-            s.log("Phone trusted");
+            s.phones.add(active, parse(data)?)?;
+            s.log("Phone name saved");
         }
         "remove-phone" if role == Role::Desktop => {
-            let key = s.phones.remove(parse(&data)?)?;
+            let key = s.phones.remove(parse(data)?)?;
             if s.auth.device().is_some_and(|(_, k)| k == &key) {
                 s.revoke()
             }
@@ -304,12 +299,21 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
             s.log("Controller disconnected")
         }
         "qr" if role == Role::Desktop && s.lan.is_some() => {
-            let qr = QrCode::new(format!("{}/", s.url()))
+            if !s.link.available() || s.auth.paired() {
+                return Err((409, "QR unavailable."));
+            }
+            let qr = QrCode::new(s.link.url(&s.url()))
                 .map_err(|_| BAD)?
                 .render::<svg::Color>()
                 .min_dimensions(320, 320)
                 .build();
             return Ok(([("Content-Type", "image/svg+xml")], qr).into_response());
+        }
+        "new-qr" if role == Role::Desktop && s.lan.is_some() => {
+            if !s.link.available() || s.auth.paired() {
+                return Err((409, "Finish pairing or disconnect first."));
+            }
+            s.link = phone::Link::default();
         }
         "newpin" if role == Role::Desktop => {
             s.revoke();
@@ -318,7 +322,7 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
         }
         "access" | "refresh" if role == Role::Desktop => {
             let enabled = if op == "access" {
-                parse::<AccessChange>(&data)?.enabled
+                parse::<AccessChange>(data)?.enabled
             } else {
                 s.lan.is_some()
             };
@@ -327,56 +331,20 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
             if enabled {
                 let lan = network::enable(state.clone(), s.port).map_err(|m| (422, m))?;
                 s.lan = Some(lan);
-                s.auth.issue();
-                s.log("HTTPS phone access enabled")
+                s.log("Phone access enabled")
             } else {
                 s.log("Phone access disabled")
             }
         }
         "clear" if role == Role::Desktop => s.events.clear(),
         "start" => {
-            if s.pending.is_some() || s.job.busy() {
-                return Err((409, "A job is already pending or active."));
-            }
-            let mut r: engine::Request = parse(&data)?;
-            engine::check(&r)?;
-            if role == Role::Controller {
-                r.delay = Some(r.delay.unwrap_or(5).max(3));
-                s.pending = Some(Pending {
-                    request: r,
-                    nonce: access::secret(),
-                    since: Instant::now(),
-                });
-                s.log("Typing request awaiting desktop approval");
-                return Ok(Json(json!({"waiting":true,"id":s.job.id+1})).into_response());
-            }
-            let id = engine::start(&state, &mut s, r)?;
-            s.external_job = false;
+            // Pairing grants control for this session. Mark ownership under the
+            // same lock so disconnect can stop even a zero-delay job.
+            let external = role == Role::Controller;
+            let phone = external && s.link.connected.is_some();
+            let id = engine::start(state, &mut s, parse(data)?, phone)?;
+            s.external_job = external;
             return Ok(Json(json!({"ok":true,"id":id})).into_response());
-        }
-        "preview" | "approve" | "deny" if role == Role::Desktop => {
-            let a: Approval = parse(&data)?;
-            let p = s
-                .pending
-                .as_ref()
-                .filter(|p| p.nonce == a.nonce)
-                .ok_or((409, "This request is no longer pending."))?;
-            if op == "preview" {
-                return Ok(
-                    Json(json!({"text":p.request.text,"delay":p.request.delay})).into_response()
-                );
-            }
-            let item = s.pending.take().ok_or(BAD)?;
-            if op == "approve" {
-                engine::start(&state, &mut s, item.request)?;
-                s.external_job = true;
-            } else {
-                s.log("Typing request declined")
-            }
-        }
-        "stop" if s.pending.is_some() => {
-            s.pending = None;
-            s.log("Typing request cancelled")
         }
         "pause" | "stop" | "speed" if role != Role::Desktop && !s.external_job => {
             return Err(FORBIDDEN);
@@ -384,7 +352,7 @@ async fn dispatch(state: Shared, peer: Peer, req: Request) -> Result<Response, F
         "pause" => engine::pause(&mut s),
         "stop" => engine::stop(&mut s, "Typing stopped"),
         "speed" => {
-            let Speed { cps } = parse(&data)?;
+            let Speed { cps } = parse(data)?;
             if !(1.0..=200.0).contains(&cps) {
                 return Err(BAD);
             }
@@ -423,10 +391,20 @@ fn routes(s: Shared) -> Router {
             get(|| async {
                 (
                     [("Content-Type", "image/png")],
-                    include_bytes!("../assets/mark.png").as_slice(),
+                    include_bytes!("../assets/keyflow-v3.png").as_slice(),
                 )
             }),
         )
+        .route(
+            "/cipher.js",
+            get(|| async {
+                (
+                    [("Content-Type", "text/javascript")],
+                    include_str!("../web/cipher.js"),
+                )
+            }),
+        )
+        .route("/phone", axum::routing::post(phone::endpoint))
         .route("/api/{op}", get(api).post(api))
         .layer(middleware::from_fn_with_state(s.clone(), protect))
         .with_state(s)

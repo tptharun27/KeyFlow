@@ -1,25 +1,52 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>KeyFlow</title><link rel="icon" href="mark.png"><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<title>KeyFlow</title><link rel="icon" href="mark.png"><link rel="stylesheet" href="style.css"><script defer src="cipher.js"></script><script defer src="app.js"></script></head>
 <body>
-<header><div class="bar"><div class="brand"><img src="mark.png" alt="">KeyFlow</div><div id="online" class="status" role="status">Connecting</div>
-<div class="push"></div>
-<div id="desktopNav" hidden class="row">
-<button id="open" class="primary"><i data-i="keyboard"></i>Open controller</button>
-<button id="hide" title="Minimize to tray (Ctrl+M)" aria-label="Minimize to tray"><i data-i="tray"></i></button>
-<button id="settings" title="Settings" aria-label="Settings"><i data-i="settings"></i></button></div>
-<button id="forget" hidden>Disconnect</button>
-</div></header>
+<button id="shade" aria-label="Close navigation" hidden></button>
+<aside id="rail" aria-label="Sidebar"><div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="var(--accent)"/><path fill="var(--on)" d="M12 11h7v11l10-11h9L26 24l12 13h-9L19 26v11h-7V27H7v-5h5Z"/></svg><span>KeyFlow</span></div>
+<nav><small>Workspace</small>
+<button id="navHome" title="Overview"><i data-i="grid"></i><span>Overview</span></button>
+<button id="navType" title="Editor"><i data-i="keyboard"></i><span>Editor</span></button>
+<button id="navSaves" title="Snippets"><i data-i="bookmark"></i><span>Snippets</span></button>
+<button id="navHistory" title="Activity"><i data-i="pulse"></i><span>Activity</span></button>
+<small>Connection</small>
+<button id="navDevice" title="Devices"><i data-i="phone"></i><span>Devices</span></button>
+</nav><div class="railBottom">
+<button id="navSettings" title="Settings"><i data-i="settings"></i><span>Settings</span></button>
+<button id="navUpdate" title="Updates"><i data-i="download"></i><span>Updates</span></button>
+<div class="railVersion"><span>KeyFlow</span><small class="version">v3.0.0</small></div>
+</div></aside>
+<div id="shell">
+<header><div class="bar"><button class="plain" id="menu" aria-label="Toggle navigation" aria-controls="rail"><i data-i="menu"></i></button>
+<div class="crumb"><button id="backHome" class="plain">Workspace</button><span>/</span><strong id="pageTitle">Overview</strong></div>
+<div class="tinyBrand">KeyFlow</div>
+<div id="online" class="status push" role="status">Connecting</div>
+<button id="toggleTheme" title="Switch theme" aria-label="Switch theme" class="plain"><i data-i="sun"></i></button>
+<button id="settings" title="Settings" aria-label="Settings" class="plain"><i data-i="settings"></i></button>
+<div id="desktopNav" hidden><button id="hide" class="plain" title="Minimize to tray (Ctrl+M)" aria-label="Minimize to tray"><i data-i="tray"></i></button></div>
+<button id="forget" hidden title="Disconnect" aria-label="Disconnect"><i data-i="exit"></i></button></div></header>
+<div id="pageHeading"><h1 id="pageName">Overview</h1><button id="open" class="primary"><i data-i="keyboard"></i>Open editor</button></div>
 <main id="dashboard" hidden>
 <section class="panel pairing">
 <h2><i data-i="phone"></i>Device pairing<button hidden id="expand" aria-label="Enlarge QR code" title="Enlarge QR code" class="plain push"><i data-i="expand"></i></button></h2>
-<div id="local"><i data-i="shield"></i><h2>On this PC only</h2><p>Use the desktop editor or pair a browser on this computer.</p><button id="localBrowser">Open local browser</button>
-<button id="enable" class="plain">Set up phone access</button></div>
-<div id="pairing" hidden><div class="scan"><button id="scan" title="Enlarge QR code"><img id="qr" alt="Pair with KeyFlow"></button></div>
-<p class="hint" id="pairHint">Scan with your phone’s camera<br>on the same Wi-Fi network.</p>
-<label for="url">Server address</label><div class="field"><output id="url"></output><button class="plain" data-copy="url" aria-label="Copy server address" title="Copy server address"><i data-i="copy"></i></button></div>
+<div id="local"><svg class="machine" viewBox="0 0 260 152" aria-hidden="true">
+<g stroke="var(--ink)" fill="var(--panel)" stroke-width="2.6" stroke-linejoin="round">
+<rect x="36" y="21" width="168" height="104" rx="9"/>
+<rect x="44" y="29" width="152" height="88" rx="4" fill="var(--well)" stroke-width="1.3"/>
+<path d="M20 125h200q-2 10-14 10H34q-12 0-14-10Z"/><path d="M107 125h28l-4 4h-20Z" fill="var(--ink)"/>
+<g stroke="var(--accent)" stroke-width="4" stroke-linecap="round"><path fill="none" d="M87 57V46h11m32 0h11v11m0 30v11h-11m-32 0H87V87"/>
+<path stroke-width="7" d="M100 58h5m0 7h-5m21-7h6m0 7h-6M100 81h5m0 6h-5m14-14h5m8 4h1m-13 9h6"/></g>
+<g transform="rotate(10 192 87)"><rect x="163" y="39" width="58" height="99" rx="11" fill="var(--panel)"/><path d="M185 46h14m-15 84h16" stroke-linecap="round"/>
+<circle cx="192" cy="88" r="19" stroke="none" fill="var(--accent)"/><path d="m183 88 6 6 12-13" fill="none" stroke="var(--on)" stroke-width="4" stroke-linecap="round"/></g></g>
+<path stroke="var(--accent)" stroke-linecap="round" stroke-width="3" d="M220 18v12m-6-6h12M18 77v10m-5-5h10m213 12v8m-4-4h8"/></svg><h2>Connect your phone</h2><p>Use KeyFlow on Android to type from anywhere on your private Wi-Fi.</p>
+<button id="enable" class="primary"><i data-i="qr"></i>Pair a phone</button>
+<button id="localBrowser" class="plain">Open local browser<i data-i="external"></i></button></div>
+<ol class="steps" aria-label="Pairing progress"><li>Scan</li><li>Confirm</li><li>Type</li></ol><div id="pairNote" hidden></div><div id="pairing" hidden><div class="scan"><button id="scan" title="Enlarge QR code"><img id="qr" alt="Pair with KeyFlow"></button></div>
+<p class="hint" id="pairHint">Scan in KeyFlow on Android, then match the numbers.</p>
+<div class="between"><span id="qrTime"></span><button id="newQr" title="Invalidate the current QR code"><i data-i="refresh"></i>New QR</button></div>
 </div>
 <label for="pin" id="pinLabel">Single-use PIN</label><div class="field"><output id="pin">—</output><button class="plain" id="regen" aria-label="Generate new PIN" title="Generate new PIN"><i data-i="refresh"></i>New PIN</button></div>
+<div id="linked" hidden><i data-i="phone"></i><h2 id="linkedName"></h2><p id="linkedHint"></p></div>
 <button id="revoke" hidden>Disconnect controller</button>
 </section>
 <div class="stack">
@@ -32,15 +59,28 @@
 <div><span>Speed</span><strong><i data-i="speed"></i><span id="cpsVal">14 CPS</span><small id="wpm">168 WPM</small></strong></div></div>
 <div class="transport"><button id="pause" disabled><i data-i="pause"></i><span>Pause</span><kbd>F9</kbd></button><button id="stop" class="danger" disabled><i data-i="stop"></i>Stop<kbd>F8</kbd></button></div>
 </section>
-<section class="panel activity"><h2><i data-i="list"></i>Activity<button class="plain push" id="clearLog"><i data-i="trash"></i>Clear</button></h2><div id="logs" tabindex="0"></div></section>
+<section class="panel activity" id="activity" tabindex="-1"><h2><i data-i="list"></i>Activity<button class="plain push" id="clearLog"><i data-i="trash"></i>Clear</button></h2><div id="logs" tabindex="0"></div></section>
 </div>
 <footer><span id="host"></span><span class="push">KeyFlow <span class="version"></span></span></footer>
 </main>
-<section class="panel login" hidden id="login"><i data-i="shield"></i><h1>Connect to your PC</h1>
-<button hidden id="reconnect">Reconnect as trusted phone</button>
-<p>Enter the six-digit PIN shown in KeyFlow.</p>
+<section class="panel login" hidden id="login"><div class="loginArt"><svg class="machine" viewBox="0 0 260 152" aria-hidden="true">
+<g stroke="var(--ink)" fill="var(--panel)" stroke-width="2.6" stroke-linejoin="round">
+<rect x="36" y="21" width="168" height="104" rx="9"/>
+<rect x="44" y="29" width="152" height="88" rx="4" fill="var(--well)" stroke-width="1.3"/>
+<path d="M20 125h200q-2 10-14 10H34q-12 0-14-10Z"/><path d="M107 125h28l-4 4h-20Z" fill="var(--ink)"/>
+<g stroke="var(--accent)" stroke-width="4" stroke-linecap="round"><path fill="none" d="M87 57V46h11m32 0h11v11m0 30v11h-11m-32 0H87V87"/>
+<path stroke-width="7" d="M100 58h5m0 7h-5m21-7h6m0 7h-6M100 81h5m0 6h-5m14-14h5m8 4h1m-13 9h6"/></g>
+<g transform="rotate(10 192 87)"><rect x="163" y="39" width="58" height="99" rx="11" fill="var(--panel)"/><path d="M185 46h14m-15 84h16" stroke-linecap="round"/>
+<circle cx="192" cy="88" r="19" stroke="none" fill="var(--accent)"/><path d="m183 88 6 6 12-13" fill="none" stroke="var(--on)" stroke-width="4" stroke-linecap="round"/></g></g>
+<path stroke="var(--accent)" stroke-linecap="round" stroke-width="3" d="M220 18v12m-6-6h12M18 77v10m-5-5h10m213 12v8m-4-4h8"/></svg></div>
+<h1>Connect to your PC</h1><ol class="steps" aria-label="Pairing progress"><li>Scan</li><li>Confirm</li><li>Type</li></ol><div id="scanButtons" hidden>
+<p>On the same Wi-Fi, open KeyFlow on Windows and choose <b>Pair a phone</b>.</p>
+<button class="primary" id="camera"><i data-i="qr"></i>Scan QR code</button>
+<button class="plain" id="pick"><i data-i="image"></i>Choose QR image</button></div>
+<p id="connectHint">Enter the six-digit PIN shown in KeyFlow.</p>
+<div id="match" hidden><p>Match this number on your PC</p><strong id="matchCode"></strong><button id="cancelScan">Cancel request</button></div>
 <form id="pair"><label for="digits">Pairing PIN</label><input id="digits" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="000000" autocomplete="off">
-<button class="primary">Connect to PC</button><p role="alert" id="problem"></p></form></section>
+<button class="primary">Connect to PC</button></form><p role="alert" id="problem"></p></section>
 <main id="controller" hidden>
 <p hidden id="deviceCode"></p>
 <div class="editor">
@@ -48,7 +88,7 @@
 <textarea id="text" autocomplete="off" aria-label="Text to type" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Type or paste your text here…"></textarea>
 <div id="tape" hidden><span id="before"></span><span id="after"></span></div>
 <div class="between stats"><span id="length"></span><span id="estimate"></span></div></section>
-<section class="panel snippets"><h2><i data-i="bookmark"></i>Snippets<button id="save" class="plain push">+ Save text</button></h2><div id="items"></div></section>
+<section id="saved" tabindex="-1" class="panel snippets"><h2><i data-i="bookmark"></i>Snippets<button id="save" class="plain push">+ Save text</button></h2><div id="items"></div></section>
 </div>
 <section class="panel prefs"><h2><i data-i="settings"></i>Typing options</h2>
 <fieldset id="modes"><legend>Line breaks</legend><div class="segments"><button data-mode="code">Code</button><button data-mode="shift">Shift+Enter</button><button data-mode="enter">Enter</button></div>
@@ -61,36 +101,53 @@
 <section class="dock panel"><div><strong id="live" role="status"></strong><p id="info"></p><progress id="bar" max="100" value="0" hidden aria-label="Typing progress"></progress></div>
 <div class="row"><button id="go" class="primary">Start typing</button><button id="halt" class="danger" hidden>Stop</button></div></section>
 </main>
+</div>
 <dialog id="options"><h2>Settings<button class="plain push" data-close aria-label="Close settings"><i data-i="x"></i></button></h2>
+<section class="settingGroup"><h3>Appearance</h3>
+<div class="segments" id="themes"><button id="light"><i data-i="sun"></i>Light</button><button id="dark"><i data-i="moon"></i>Dark</button></div></section>
+<section id="pcSettings" class="settingGroup"><h3>Connection</h3>
 <label class="between">Allow phones on this network<input id="access" type="checkbox" role="switch"></label>
-<p>Phone access requires HTTPS. Turning it off disconnects the controller.</p>
-<details id="tlsHelp"><summary>Set up a trusted certificate</summary><p>Place cert.pem and its matching key.pem in <code>%LOCALAPPDATA%\KeyFlow\tls</code>. For a DNS certificate, put its hostname in host.txt. Your phone must trust the certificate and resolve the address to this PC. Never bypass a certificate warning.</p></details>
+<p>Use a trusted private Wi-Fi network. Scan the QR code, compare the number and approve on this PC. Pairing allows this phone to type until you disconnect or the session expires.</p>
+<p>Use the Android app on trusted Wi-Fi. The browser fallback loads over HTTP. Avoid sensitive text.</p>
 <p role="alert" id="networkError"></p>
-<details id="phones"><summary>Trusted phones <span id="phoneCount"></span></summary>
+<details id="phones"><summary>Saved phones <span id="phoneCount"></span></summary>
 <p id="trustHint"></p>
 <form id="trustForm" hidden>
 <label for="phoneName">Phone name</label>
 <input id="phoneName" required maxlength="32" autocomplete="off" placeholder="My phone">
-<button class="primary">Trust this phone</button>
+<button class="primary">Save phone name</button>
 </form>
 <p id="trustError" role="alert"></p>
 <div id="phoneList"></div>
-<p>Trusted browsers can reconnect without a PIN. You still approve every typing request. Removing a connected phone stops its jobs.</p>
+<p>Names help you recognize devices. Each connection needs approval. Once paired, a phone can start typing directly. Removing a connected phone stops its jobs.</p>
 </details>
-<label class="between">Always on top<input id="top" type="checkbox" role="switch"></label>
+</section><section class="settingGroup" id="pcBehavior"><h3>Window</h3><label class="between">Always on top<input id="top" type="checkbox" role="switch"></label>
 <label class="between">Close to system tray<input id="tray" type="checkbox" role="switch" checked></label>
 <label class="between">Large QR code<input id="large" type="checkbox" role="switch"></label>
 <button id="refresh"><i data-i="refresh"></i>Refresh network address</button>
 <button id="browser"><i data-i="external"></i>Open controller in browser</button>
 <details><summary>Build and system information</summary><p id="build"></p><p>F8 stops · F9 pauses or resumes<br>Ctrl+M minimizes · Ctrl+Q quits</p></details>
-<button id="quit" class="danger">Quit KeyFlow</button>
+<button id="quit" class="danger">Quit KeyFlow</button></section>
+<section class="settingGroup" id="updates" tabindex="-1">
+<h3>Software updates</h3>
+<div class="between"><div><b>KeyFlow 3.0.0</b><p>Stable releases from GitHub</p></div><button id="check" class="primary">Check now</button></div>
+<p id="updateMsg" role="status"></p>
+<button id="install" hidden><i data-i="download"></i>Download &amp; install</button>
+</section>
+<section class="settingGroup"><h3>Developer</h3>
+<div class="credit"><strong>TP</strong><div><b>Tharun Pranav</b><p>Design &amp; development · @tptharun27</p></div></div>
+<p id="platform"></p><p>github.com/tptharun27/KeyFlow</p></section>
 </dialog>
 <dialog id="big"><button class="plain push" data-close aria-label="Close QR code"><i data-i="x"></i></button><img alt="Large pairing QR" id="bigQR"><p>Scan to connect on the same Wi-Fi.</p></dialog>
 <dialog id="confirm"><h2>Generate a new PIN?</h2><p>This disconnects the controller and stops its jobs.</p><div class="row"><button data-close>Keep current PIN</button><button id="newpin" class="primary">Generate new PIN</button></div></dialog>
-<dialog id="approval"><h2>Review typing request</h2><p id="description"></p>
-<pre id="preview" tabindex="0" dir="ltr"></pre>
-<p>Check every line. Enter can send a message or run a command. Use an empty editor, never a terminal.</p>
-<div class="row"><button id="deny" autofocus>Decline</button><button class="primary" id="approve" disabled>Allow once</button></div></dialog>
+<dialog id="phoneRequest" aria-labelledby="pairTitle">
+<h2 id="pairTitle"></h2>
+<p>Pair only if this number matches the one on your phone. The request expires in one minute.</p>
+<strong id="pcCode"></strong>
+<p>Pairing lets this phone type in the active window without more prompts. KeyFlow will minimize. Press F8 to stop typing.</p>
+<p role="alert" id="pairError"></p>
+<div class="row"><button autofocus id="declinePhone">Decline</button><button class="primary" id="acceptPhone">Pair</button></div>
+</dialog>
 <dialog id="name"><form id="saveForm"><label for="snippet">Snippet name</label><input id="snippet" required maxlength="80"><div class="row"><button type="button" data-close>Cancel</button><button class="primary">Save snippet</button></div></form></dialog>
 <div hidden id="toast" role="status"></div>
 </body></html>

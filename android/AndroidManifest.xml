@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.tptharun27.keyflow" android:versionCode="30000" android:versionName="3.0.0">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <application android:allowBackup="false" android:label="KeyFlow" android:icon="@drawable/icon" android:usesCleartextTraffic="true" android:theme="@style/KeyFlow" android:hardwareAccelerated="true">
+        <activity android:name=".Home" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".Scanner" android:exported="false" android:screenOrientation="portrait"/>
+        <provider android:name=".ApkFile" android:exported="false" android:authorities="io.github.tptharun27.keyflow.update" android:grantUriPermissions="true"/>
+    </application>
+</manifest>

@@ -117,29 +117,25 @@ async fn auth_replay_role_boundaries_and_logout() {
     call(&s, "status", token, json!({}), 401).await;
 }
 #[tokio::test]
-async fn approval_is_scoped_to_exact_request() {
+async fn paired_controller_starts_and_stops_without_review() {
     let s = fixture();
     let token = pair(&s);
     let draft = json!({"text":"test draft","delay":60});
-    call(&s, "start", &token, draft.clone(), 200).await;
-    assert!(!s.lock().unwrap().job.busy());
+    call(&s, "start", "", draft.clone(), 401).await;
+    call(&s, "start", &token, json!({"text":""}), 400).await;
+    let started = call(&s, "start", &token, draft.clone(), 200).await;
+    assert_eq!(started["ok"], true);
     let status = call(&s, "status", "desktop", json!({}), 200).await;
+    assert_eq!(status["state"], "countdown");
+    assert!(status["desktop"].get("approval").is_none());
     assert!(!status.to_string().contains("test draft"));
-    let auth = json!({"nonce":status["desktop"]["approval"]["nonce"]});
-    assert_eq!(
-        call(&s, "preview", "desktop", auth.clone(), 200).await["text"],
-        draft["text"]
-    );
-    call(&s, "deny", "desktop", auth.clone(), 200).await;
+    call(&s, "start", &token, draft.clone(), 409).await;
+    call(&s, "stop", &token, json!({}), 200).await;
+    assert_eq!(s.lock().unwrap().job.state, "stopped");
     call(&s, "start", &token, draft.clone(), 200).await;
-    call(&s, "approve", "desktop", auth, 409).await;
-    let status = call(&s, "status", "desktop", json!({}), 200).await;
-    let auth = json!({"nonce":status["desktop"]["approval"]["nonce"]});
-    call(&s, "approve", "desktop", auth, 200).await;
-    assert_eq!(s.lock().unwrap().job.state, "countdown");
     call(&s, "newpin", "desktop", json!({}), 200).await;
     assert_eq!(s.lock().unwrap().job.state, "stopped");
-    call(&s, "status", &token, json!({}), 401).await;
+    call(&s, "start", &token, draft, 401).await;
 }
 #[tokio::test]
 async fn request_checks_and_retention() {
@@ -176,7 +172,7 @@ async fn trusted_phones_are_desktop_managed() {
     for op in ["trust", "remove-phone"] {
         call(&s, op, &token, json!({}), 403).await;
     }
-    call(&s, "challenge", "", json!({}), 409).await;
+    call(&s, "accept-phone", &token, json!({}), 403).await;
     assert!(
         call(&s, "status", &token, json!({}), 200)
             .await
@@ -205,28 +201,19 @@ async fn desktop_job_not_owned_by_controller() {
 /// Only compiled into the test executable. The child browser uses disposable
 /// in-memory credentials and never sends keystrokes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires Python, cryptography and Playwright with Edge"]
-async fn browser_and_tls() {
+#[ignore = "requires Python, OpenCV and Playwright with Edge"]
+async fn browser_and_phone() {
     let dir = std::env::temp_dir().join(format!("keyflow-test-{}", access::secret()));
     std::fs::create_dir(&dir).unwrap();
     let run = || std::process::Command::new("python");
-    assert!(
-        run()
-            .args(["tests/smoke.py", "certificate"])
-            .arg(&dir)
-            .status()
-            .unwrap()
-            .success()
-    );
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let local = tcp.local_addr().unwrap().port();
-    let secure = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let remote = secure.local_addr().unwrap().port();
+    let mobile = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let remote = mobile.local_addr().unwrap().port();
     let state = Arc::new(Mutex::new(Server::new(local)));
     state.lock().unwrap().phones = trust::Phones::load(dir.join("phones.json"));
     let admin = state.lock().unwrap().auth.admin.clone();
-    let tls = network::tls_config(&dir).unwrap();
-    let handle = tokio::spawn(network::serve(secure, state.clone(), Some((1, tls))));
+    let handle = tokio::spawn(network::serve(mobile, state.clone(), Some(1)));
     state.lock().unwrap().lan = Some(Lan::test(remote, handle.abort_handle()));
     tokio::spawn(network::serve(tcp, state.clone(), None));
     let result = run()
@@ -235,14 +222,17 @@ async fn browser_and_tls() {
         .arg(&dir)
         .env("TEST_DESKTOP", admin)
         .env("TEST_LOCAL", local.to_string())
-        .env("TEST_HTTPS", remote.to_string())
+        .env("TEST_PHONE", remote.to_string())
         .status();
     if dir.join("phones.json").exists() {
         std::fs::remove_file(dir.join("phones.json")).unwrap();
     }
-    for file in ["key.pem", "cert.pem"] {
-        std::fs::remove_file(dir.join(file)).unwrap()
-    }
     std::fs::remove_dir(dir).unwrap();
     assert!(result.unwrap().success());
+    // This test uses a keyboard sink instead of OS input.
+    let output = engine::TEST_OUTPUT.lock().unwrap();
+    assert_eq!(
+        String::from_utf16(&output).unwrap(),
+        "Phone typing worksTwice"
+    );
 }

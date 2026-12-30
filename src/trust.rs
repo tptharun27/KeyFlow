@@ -1,16 +1,9 @@
-use crate::{
-    BAD, Failure,
-    access::{LIMITED, secret},
-    network::Peer,
-};
-use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
+use crate::{BAD, Failure, access::secret};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashMap, fs, net::IpAddr, path::PathBuf, time::Instant};
+use std::{fs, path::PathBuf};
 
 const STORE: Failure = (503, "Cannot save trusted phones. Check the local profile.");
-const UNKNOWN: Failure = (401, "This browser could not reconnect. Use a new PIN.");
-
 #[derive(Clone, Serialize, Deserialize)]
 struct Phone {
     id: String,
@@ -28,37 +21,17 @@ pub struct Enrollment {
 pub struct Removal {
     id: String,
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Proof {
-    key: String,
-    signature: String,
-    nonce: String,
-}
-
 #[derive(Default)]
 pub struct Phones {
     path: Option<PathBuf>,
     saved: Vec<Phone>,
-    pending: HashMap<String, (Instant, IpAddr)>,
-}
-
-fn decode(value: &str, size: usize) -> Option<Vec<u8>> {
-    if value.len() != size * 2 || !value.is_ascii() {
-        return None;
-    }
-    (0..size)
-        .map(|i| u8::from_str_radix(&value[2 * i..2 * i + 2], 16).ok())
-        .collect()
 }
 fn valid_key(key: &str) -> bool {
-    key.starts_with("04")
-        && key
-            .bytes()
-            .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
-        && key.len() == 130
+    // Preserve the existing v2.1.2 list for removal. Legacy keys never authorize a connection.
+    ((key.len() == 130 && key.starts_with("04")) || (key.len() == 66 && key.starts_with("id")))
+        && key.as_bytes()[2..].iter().all(|b| b.is_ascii_hexdigit())
 }
-fn valid_name(name: &str) -> bool {
+pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.chars().count() <= 32
         && name
@@ -89,7 +62,6 @@ impl Phones {
         Self {
             path: Some(path),
             saved,
-            ..Self::default()
         }
     }
     fn save(&mut self, list: Vec<Phone>) -> Result<(), Failure> {
@@ -102,7 +74,6 @@ impl Phones {
             return Err(STORE);
         }
         self.saved = list;
-        self.clear_challenges();
         Ok(())
     }
     pub fn status(&self, active: Option<&(String, String)>) -> Value {
@@ -152,48 +123,11 @@ impl Phones {
         self.save(list)?;
         Ok(key)
     }
-    pub fn clear_challenges(&mut self) {
-        self.pending.clear()
-    }
-    pub fn challenge(&mut self, peer: Peer) -> Result<String, Failure> {
-        self.pending
-            .retain(|_, (issued, _)| issued.elapsed().as_secs() < 30);
-        let ip = peer.addr.ip();
-        if self.pending.len() >= 64
-            || self
-                .pending
-                .values()
-                .filter(|(_, addr)| *addr == ip)
-                .count()
-                >= 5
-        {
-            return Err(LIMITED);
-        }
-        let nonce = secret();
-        self.pending.insert(nonce.clone(), (Instant::now(), ip));
-        Ok(nonce)
-    }
-    pub fn verify(
-        &mut self,
-        peer: Peer,
-        proof: Proof,
-        require_saved: bool,
-    ) -> Result<String, Failure> {
-        let (issued, ip) = self.pending.remove(&proof.nonce).ok_or(UNKNOWN)?;
-        if issued.elapsed().as_secs() >= 30
-            || ip != peer.addr.ip()
-            || !valid_key(&proof.key)
-            || (require_saved && !self.saved.iter().any(|p| p.key == proof.key))
-        {
-            return Err(UNKNOWN);
-        }
-        let public = decode(&proof.key, 65).ok_or(UNKNOWN)?;
-        let sig = decode(&proof.signature, 64).ok_or(UNKNOWN)?;
-        let message = format!("KeyFlow reconnect v1:{}", proof.nonce);
-        UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, public)
-            .verify(message.as_bytes(), &sig)
-            .map_err(|_| UNKNOWN)?;
-        Ok(proof.key)
+    pub fn label(&self, key: &str) -> Option<String> {
+        self.saved
+            .iter()
+            .find(|p| p.key == key)
+            .map(|p| p.name.clone())
     }
 }
 

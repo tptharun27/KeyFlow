@@ -1,0 +1,8 @@
+<resources>
+ <style name="KeyFlow" parent="@android:style/Theme.Material.NoActionBar">
+  <item name="android:windowBackground">#101515</item>
+  <item name="android:colorAccent">#62E2BD</item>
+  <item name="android:statusBarColor">#101515</item>
+  <item name="android:navigationBarColor">#101515</item>
+ </style>
+</resources>

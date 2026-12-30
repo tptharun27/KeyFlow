@@ -31,10 +31,11 @@ for line in graph.splitlines():
         text = path.read_text(encoding='utf-8-sig').strip()
         texts.setdefault(text, []).append(package)
 
-lines = ['KeyFlow 2.1.2','Third-party components and notices','']
+lines = ['KeyFlow 3.0.0','Third-party components and notices','']
 lines.extend(f'{p}   {inventory[p]}' for p in sorted(inventory))
 for license_text, packages in texts.items():
     lines.extend(['', '='*72, ', '.join(sorted(packages)), '', license_text])
+lines.extend(['', '='*72,'@noble/ciphers 2.5.0',Path('web/cipher-LICENSE.txt').read_text(encoding='utf-8')])
 with zipfile.ZipFile(cache/'webview2.zip') as sdk:
     if sdk.read('build/native/x64/WebView2Loader.dll') != Path('dist/WebView2Loader.dll').read_bytes():
         raise ValueError('The loader does not match the SDK')

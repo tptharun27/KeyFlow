@@ -1,0 +1,1 @@
+KeyFlow for Android by Tharun Pranav. QR decoding uses ZXing core 3.5.3, copyright ZXing authors, under Apache License 2.0. Controller encryption uses @noble/ciphers 2.5.0, copyright Paul Miller, MIT. See Apache-2.0.txt and cipher-LICENSE.txt.

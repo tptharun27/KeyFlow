@@ -1,31 +1,47 @@
-<img src="assets/mark.png" width="84" alt="KeyFlow logo">
+<img src="assets/keyflow-v3.png" width="84" alt="KeyFlow logo">
 
 # KeyFlow
 
-KeyFlow types text into the active Windows editor at a speed you choose. Write on your PC or send a draft from a paired browser and approve it on the desktop.
+Type into the active Windows editor from your PC or Android phone. Pair once per session, then start, pause, resume and stop typing from your phone.
 
-**[Latest stable release](https://github.com/tptharun27/KeyFlow/releases/latest)** · [v2.1.2 installer and checksum](https://github.com/tptharun27/KeyFlow/releases/tag/v2.1.2) · [Version history](CHANGELOG.md)
+**KeyFlow 3.0.0** for Windows x64 and Android 9+ · Designed and developed by **Tharun Pranav** ([@tptharun27](https://github.com/tptharun27))
 
-### New in v2.1.2 · Trusted phones
+**[Download for Windows](https://github.com/tptharun27/KeyFlow/releases/download/v3.0.0/KeyFlow-3.0.0-Windows-x64-Setup.exe)** · **[Download for Android](https://github.com/tptharun27/KeyFlow/releases/download/v3.0.0/KeyFlow-3.0.0-Android.apk)** · [Both apps in one ZIP](https://github.com/tptharun27/KeyFlow/releases/download/v3.0.0/KeyFlow-3.0.0.zip) · [Release notes and checksums](https://github.com/tptharun27/KeyFlow/releases/tag/v3.0.0)
 
-1. Enable phone access using the [HTTPS setup guide](installer/Getting%20started.txt). Scan the QR code in your phone browser and enter the single-use PIN.
-2. On your PC, open **Settings → Trusted phones**. Match the browser ID on both screens, give the phone a name and click **Trust this phone**.
-3. Next time, scan the QR code in that browser and choose **Reconnect as trusted phone**. You still approve each typing request on your PC.
+The Windows app works on its own. The Android companion adds a QR scanner, editor and remote typing controls. Both apps support light and dark themes, collapsible navigation and on-demand update checks.
 
-Trust belongs to the browser profile at that HTTPS address. If you change browser, clear site data or change the address, pair again. Save up to 12 phones and connect one at a time. **Remove** revokes trust and stops any job from that phone. **Disconnect** ends only the current session.
+<p>
+  <img src="docs/Windows.png" width="68%" alt="Windows dashboard in light mode with typing controls and device pairing">
+  <img src="docs/Android-connect.png" width="23%" alt="Android pairing screen in dark mode with Scan QR code and Choose QR image">
+</p>
+
+## Pair your phone
+
+1. Install `KeyFlow-3.0.0-Windows-x64-Setup.exe` on your PC and `KeyFlow-3.0.0-Android.apk` on your phone. Connect both devices to the same trusted private Wi-Fi. On the PC, open an empty destination editor, place your cursor, then open KeyFlow and choose **Pair a phone**.
+2. Open **KeyFlow** on Android. Tap **Scan QR code**, allow camera access and point at the PC. You can also choose a QR image. Keep the image private and delete it after pairing.
+3. Check the six digits on both screens and click **Pair** on your PC within one minute. Decline any unexpected request.
+4. KeyFlow minimizes. Check that your editor is active, then tap **Start typing** on your phone. Set **Start delay** to **0 s** for immediate typing. You can run multiple jobs without another prompt.
+
+Under **Settings → Saved phones**, give the phone a name to recognize it next time. Names are labels only. Each connection requires a new approval, including previously trusted phones. After upgrading from v2.1.2 you may need to save your phone name again. Only one controller can be active.
 
 ## Install or upgrade
 
 1. Use Windows 10 x64 build 17763 or later, or Windows 11 x64. Quit earlier copies from the system tray. Save any drafts or snippets you want to keep.
-2. Download the **Setup.exe** asset. The installer is unsigned. For v2.1.2, compare the output of `Get-FileHash .\KeyFlow-2.1.2-Windows-x64-Setup.exe -Algorithm SHA256` with the checksum on the release page.
+2. The Windows installer has no Authenticode certificate. In the download folder, compare the output of `Get-FileHash .\KeyFlow-3.0.0-Windows-x64-Setup.exe -Algorithm SHA256` with the [Windows checksum](https://github.com/tptharun27/KeyFlow/releases/download/v3.0.0/KeyFlow-3.0.0-Windows-x64-Setup.exe.sha256).
 3. Run Setup and launch **KeyFlow** from Start. Setup installs for your Windows account and downloads Microsoft Edge WebView2 if it is missing.
 
-Upgrade from 2.0.0 before using a phone. Version 2.1.0 introduced HTTPS and approval on the PC. Old HTTP bookmarks no longer work. See [Getting started](installer/Getting%20started.txt) for migration, certificate setup and uninstall instructions.
+See [Getting started](installer/Getting%20started.txt) for pairing and uninstall instructions.
+
+### Update either app
+
+Open **Settings → Software updates → Check now**. KeyFlow checks the latest stable release on [GitHub](https://github.com/tptharun27/KeyFlow/releases). If a newer version exists, disconnect your controller, choose **Download & install** and follow the system prompts. Android may ask you to allow installs from KeyFlow. Return to KeyFlow and tap the install button again after granting access. You can turn that permission off afterwards.
+
+**Upgrading from v2?** Install v3.0.0 manually once. Starting with v3, each app offers newer stable releases from GitHub. If you already have v3.0.0, the app reports that you’re up to date until a newer stable version is published.
 
 ## First typing job
 
 1. Open a blank document in the destination app. Avoid terminals, password fields and forms that submit on Enter.
-2. In KeyFlow, choose **Open controller**. Enter your text, set characters per second and allow enough time to switch windows.
+2. In KeyFlow, choose **Open editor**. Enter your text, set characters per second and allow enough time to switch windows.
 3. Choose a line break mode and select **Start typing**. Click inside your document before the countdown ends.
 4. **F8** stops typing. **F9** pauses or resumes it. Return to the original window before resuming. Switching to a different destination stops the job.
 
@@ -46,26 +62,38 @@ Test a few lines before a long job. Editor extensions, keyboard shortcuts and in
 ## Browser and phone control
 
 - On the same PC, choose **Open local browser** and enter the one-time PIN shown on the dashboard.
-- Phone access is off by default. Follow the [HTTPS setup instructions](installer/Getting%20started.txt) to supply a certificate trusted by your phone, enable phone access in Settings, then scan the dashboard QR code on your private Wi-Fi. Never share the private key or ignore a certificate warning.
-- Review the full draft on the PC before accepting a request. Decline unexpected jobs. Disconnect when finished. Drafts and snippets last only for the session.
+- Phone access starts off. Keep the QR private. It includes the session key and refreshes every three minutes while idle. Choose **New QR** to replace it immediately.
+- The Android app bundles its interface. Controller messages use ChaCha20-Poly1305 with the key from the QR code. As a fallback, you can open the QR link in a phone browser. The browser page loads over HTTP and a hostile network can change it before it loads. Avoid public networks, shared networks you cannot trust, port forwarding and sensitive data.
+- Pairing grants the controller permission to type in the active window. Disconnect when finished. Disconnecting stops the controller's job. Drafts and snippets last only for the session.
 
-The [v2.1.0 security review](SECURITY-REVIEW.md) covers the Windows app, controller, storage and installer.
+The [v2.1.0 security review](SECURITY-REVIEW.md) describes an earlier version. It does not cover this pairing method.
 
 ## Build and test
 
-Use Windows x64, PowerShell, Python 3, a Rust toolchain supporting edition 2024 with the `x86_64-pc-windows-gnu` host, and MinGW-w64 with GCC, windres and ar on PATH. The release script fetches packaging tools, checks dependencies, runs unit tests and builds the installer and checksum in `dist\`.
+Use PowerShell 7 with the original publisher profile on the signing PC. Both builds use keys in `%LOCALAPPDATA%\KeyFlowPublisher`. Keep the keys and password material out of Git and release assets. Windows protects the secrets for the signing account. Preserve access to that profile. A new key will break the update path for existing installations.
+
+For Android, install JDK 17+, Android SDK platform 36 and build-tools 36.0.0. Set `ANDROID_HOME` and put the JDK tools on PATH. Run `.\android\build.ps1` to compile, sign and verify the APK. The script checks the SHA-256 of ZXing before use.
+
+
+For Windows, use Windows x64, Python 3, a Rust toolchain supporting edition 2024 with the `x86_64-pc-windows-gnu` host, and MinGW-w64 with GCC, windres and ar on PATH. The release script fetches packaging tools, checks dependencies, runs unit tests and builds the installer and checksum in `dist\`.
 
 ```powershell
 . .\installer\release.ps1
 .\installer\test-package.ps1
 ```
 
-The packaging test requires WebView2. It installs, repairs and removes a test copy. Run the optional integration tests from the same shell with Edge, Python Playwright, cryptography and npm installed.
+The packaging test requires WebView2. It installs, repairs and removes a test copy. Run the optional integration tests from the same shell with Edge, Python Playwright, OpenCV, NumPy and npm installed.
 
 ```powershell
 npm.cmd install --prefix target/editor-check --ignore-scripts --no-audit --no-fund ace-builds@1.43.3 monaco-editor@0.52.2
-cargo test --release --locked browser_and_tls -- --ignored --nocapture
+cargo test --release --locked browser_and_phone -- --ignored --nocapture
 cargo test --release --locked code_editors -- --ignored --nocapture
 ```
 
 The editor regression test replays the Rust worker's planned actions in isolated Ace and Monaco instances in Edge. It checks Python field declarations with completion popups, tabs, blank lines and nested delimiters. It does not send system-wide keyboard input.
+
+For a combined test, build the APK first, set `$env:KEYFLOW_TEST_APK='1'` and run the browser test above. It exercises the bundled web assets, Java QR decoder and HTTP client against the Windows test server with a simulated Android message port. Camera, permissions, system installation and background behavior still need device testing.
+
+## Publishing updates
+
+For each stable tag such as `v3.0.1`, attach the matching Windows setup EXE, its detached `.exe.sig` file and the signed Android APK as individual release assets. Use the exact filenames produced by the builds. Include the SHA-256 files for manual verification. Increment the Android version code for every release and mark the release as **Latest** after verifying the uploads. Both clients check the GitHub asset digest. Windows also verifies the setup signature with the embedded publisher key. Android checks the package name, version and signing certificate before opening the system installer.

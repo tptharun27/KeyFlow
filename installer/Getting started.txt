@@ -1,10 +1,10 @@
-KeyFlow 2.1.2 for Windows x64
+KeyFlow 3.0.0 for Windows x64
 
 Open KeyFlow from Start.
 Quit older copies first, including any old tray instance.
 
 Type from this PC
-Choose Open controller, enter text and set a delay. Start typing, then focus
+Choose Open editor, enter text and set a delay. Start typing, then focus
 your destination before the countdown ends. Test in an empty editor first.
 F8 stops a job. F9 pauses or resumes it. Keep the same window in focus.
 Enter can submit a command. Never use a terminal or a sensitive field.
@@ -16,44 +16,39 @@ Use Enter in plain text editors or if Escape closes the editor.
 
 Pair a browser on this PC
 Select Open local browser. Enter the single-use PIN from the dashboard.
-If it expires or the browser reloads, select New PIN. The PIN grants temporary
-access to one controller. It is unrelated to software licensing.
+If it expires or the browser reloads, select New PIN. The PIN grants
+one browser permission to type until you disconnect or the session expires.
 
-Optional phone setup
-KeyFlow starts with phone access off. For phone use you need a certificate the
-phone already trusts for this PC's private IP address or DNS name.
-Use an existing trusted certificate or ask your network administrator for one.
-Do not ignore browser certificate warnings or share private keys.
+Pair a phone
+Have the destination editor open behind KeyFlow with the cursor in place.
+Connect both devices to trusted private Wi-Fi. Select Pair a phone on Windows.
+Allow the firewall on private networks only. In KeyFlow on Android,
+choose Scan QR code and point at the PC. Compare both numbers and click
+Pair on the PC within 60 seconds. Decline unexpected requests.
+KeyFlow minimizes when you approve. Check that your editor regained focus.
+The paired phone can now type without further confirmation on the PC.
 
-In %LOCALAPPDATA%\KeyFlow\tls on the PC, supply these files.
-  cert.pem   PEM server certificate followed by intermediate certificates
-  key.pem    Matching PEM private key with no password, readable only by your
-             Windows account and trusted system administrators
-  host.txt   For a DNS certificate, its DNS name only. Omit for an IP certificate.
+The QR is private. Do not share it. The Android app includes its own interface.
+The fallback browser page loads over HTTP. Messages are
+encrypted, but someone controlling the network could change the page.
+Avoid public or shared networks, port forwarding and sensitive text.
 
-Use a dedicated key. Keep the folder private, outside shared or synced folders.
-Make sure the name resolves to this PC on your trusted private Wi-Fi.
-In Settings, enable phone access. If a firewall prompt appears, allow only
-private networks. Do not forward the port. Scan the QR on the dashboard and
-enter the single-use PIN. The QR contains only the HTTPS address.
+Saved phones
+Open Settings > Saved phones after connecting. Match the device ID and
+save a name to recognize it next time. Every connection requires a new scan
+and your approval. Browser names are labels only. Removing a connected phone
+stops its jobs. Names persist across reinstalls in %LOCALAPPDATA%\KeyFlow\phones.json.
+Use Disconnect controller before switching phones.
 
-Trusted phones
-Pair over HTTPS with a PIN first. On the PC open Settings > Trusted phones.
-Match the browser ID on both screens, give the phone a name and select
-Trust this phone. Next time, scan the QR in the same browser on the same
-HTTPS address and choose Reconnect as trusted phone. Only one controller
-can be connected. A new browser or cleared site data requires pairing again.
-Remove a phone in Settings to revoke trust and stop its active requests.
-The list in %LOCALAPPDATA%\KeyFlow\phones.json persists across reinstalls.
-Remove all trusted phones before uninstalling if you want to reset the list.
+Type from your phone
+Check that the intended editor is active on the PC. Enter text on your phone,
+adjust the delay and tap Start typing. Set the delay to 0 s to start immediately.
+Use Pause, Resume and Stop on the phone. Start another job in the same session
+without touching the PC. A different window taking focus can stop the job.
 
-Controller requests
-Check the complete text on the desktop. Decline anything unexpected.
-Accepting starts a countdown of at least three seconds. Select the intended
-editor. The request expires after one minute. Pairing expires after three
-minutes or five failed attempts. A session expires after ten minutes without a
-control action or 30 minutes total. Disconnect stops controller-owned jobs.
-Use Disconnect controller on the PC when finished.
+Disconnect from either device when finished. Disconnecting stops the phone's
+job. Unused QR codes refresh after three minutes. Sessions expire after
+ten minutes without a control action or 30 minutes total.
 
 Privacy and upgrades
 Drafts and snippets are kept only for the current page session. A reload,
@@ -66,4 +61,11 @@ Installing this update does not erase those earlier files or browser profiles.
 Exit and removal
 Closing normally leaves the app in the tray. To exit choose Quit KeyFlow or
 press Ctrl+Q on the dashboard. To uninstall, quit and remove KeyFlow in
-Installed apps. WebView2, browser data and user-provided TLS files are retained.
+Installed apps. WebView2, browser data and saved phone names are retained.
+
+Software updates
+Choose Settings > Software updates > Check now in either app.
+Disconnect before installing. Follow the Windows or Android prompts.
+
+Designed and developed by Tharun Pranav
+https://github.com/tptharun27/KeyFlow

@@ -1,78 +1,84 @@
-"""Driven by the test-only Rust fixture. No system certificate store changes."""
+"""Uses loopback listeners and a disposable phone directory. No OS keystrokes."""
 from pathlib import Path
 import os
 import sys
 import json
 import urllib.request
-import ipaddress
-import ssl
+import urllib.error
 import re
-import datetime
-
-
-def certificate(folder):
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "KeyFlow test")])
-    now = datetime.datetime.now(datetime.timezone.utc)
-    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
-            .public_key(key.public_key()).serial_number(x509.random_serial_number())
-            .not_valid_before(now - datetime.timedelta(minutes=5))
-            .not_valid_after(now + datetime.timedelta(hours=1))
-            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
-            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-            .sign(key, hashes.SHA256()))
-    (folder / "cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-    (folder / "key.pem").write_bytes(key.private_bytes(
-        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption()))
+import cv2
+import numpy as np
 
 
 def browser(folder):
     from playwright.sync_api import sync_playwright, expect
     local = 'http://127.0.0.1:' + os.environ.pop('TEST_LOCAL')
-    remote = 'https://127.0.0.1:' + os.environ.pop('TEST_HTTPS')
+    remote = 'http://127.0.0.1:' + os.environ.pop('TEST_PHONE')
     desktop = os.environ.pop('TEST_DESKTOP')
-    ctx = ssl.create_default_context(cafile=str(folder/'cert.pem'))
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    with urllib.request.urlopen(remote+'/',context=ctx,timeout=5) as r:
-        assert 'max-age=' in r.headers['Strict-Transport-Security']
-        assert r.status == 200
-    print("Verified HTTPS with a test-only trust anchor and IP SAN")
     with sync_playwright() as pw:
         b = pw.chromium.launch(channel="msedge", headless=True)
         errors=[]
         pc = b.new_page(viewport={'width':1060,'height':740})
-        # The remote test listener has a disposable certificate verified above.
-        phone = b.new_page(viewport={'width':360,'height':780},ignore_https_errors=True)
+        phone = b.new_page(viewport={'width':360,'height':780},
+                           user_agent="Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile")
         for page in (pc,phone):
             page.set_default_timeout(6000)
             page.on('pageerror',lambda e:errors.append(str(e)))
         pc.add_init_script("window.desktopToken="+json.dumps(desktop))
         pc.goto(local)
-        pc.locator('#regen').click()
-        expect(pc.locator('#pin')).to_have_text(re.compile(r'^\d{6}$'))
-        code=pc.locator('#pin').inner_text()
-        qr=urllib.request.Request(local+'/api/qr',b'{}',{'Content-Type':'application/json','X-KeyFlow':'1','X-Desktop':desktop})
-        with urllib.request.urlopen(qr,timeout=5) as r:
-            assert b'<svg' in r.read()
-        def post(op,data,token=''):
-            h={'Content-Type':'application/json','X-KeyFlow':'1'}
-            if token:h['Authorization']='Bearer '+token
-            req=urllib.request.Request(remote+'/api/'+op,json.dumps(data).encode(),h)
-            with urllib.request.urlopen(req, context=ctx,timeout=5) as r:
-                return json.load(r)
-        token=post('pair',{'pin':code})['token']
-        post('disconnect',{},token)
-        expect(pc.locator('#pin')).to_have_text("—")
-        expect(pc.locator('#revoke')).to_be_hidden()
-        pc.locator('#regen').click()
-        expect(pc.locator('#pin')).to_have_text(re.compile(r'^\d{6}$'))
-        phone.goto(remote)
-        phone.locator('#digits').fill(pc.locator('#pin').inner_text())
-        phone.locator('#pair button').click()
+        def qr_url():
+            image=pc.locator('#qr')
+            expect(image).to_be_visible()
+            pc.wait_for_function("document.getElementById('qr').naturalWidth>0")
+            png=image.screenshot()
+            pixels=cv2.imdecode(np.frombuffer(png,dtype=np.uint8),cv2.IMREAD_COLOR)
+            url=cv2.QRCodeDetector().detectAndDecode(pixels)[0]
+            if not url:
+                # Decode the actual enlarged QR if the dashboard is scaled down.
+                pc.locator('#scan').click()
+                png=pc.locator('#bigQR').screenshot()
+                pc.locator('#big [data-close]').click()
+                pixels=cv2.imdecode(np.frombuffer(png,dtype=np.uint8),cv2.IMREAD_COLOR)
+                url=cv2.QRCodeDetector().detectAndDecode(pixels)[0]
+            assert url.startswith(remote+'/#kf='), 'Invalid QR'
+            return url
+        def reject(path,body,status):
+            headers={'X-KeyFlow':'1','Content-Type':'application/octet-stream' if path=='/phone' else 'application/json'}
+            req=urllib.request.Request(remote+path,body,headers)
+            try:
+                urllib.request.urlopen(req,timeout=5)
+            except urllib.error.HTTPError as e:
+                assert e.code==status,e.code
+            else:
+                raise AssertionError('Unexpected successful request')
+        reject('/api/pair',b'{"pin":"000000"}',403)
+        reject('/api/reconnect',b'{}',403)
+        reject('/phone',bytes(56),401)
+        first=qr_url()
+        first_src=pc.locator('#qr').get_attribute('src')
+        pc.locator('#newQr').click()
+        expect(pc.locator('#qr')).not_to_have_attribute('src',first_src)
+        old=qr_url()
+        assert old!=first
+        phone.goto(old)
+        expect(pc.locator('#pairTitle')).to_have_text("Pair with Android phone?")
+        expect(phone.locator('#controller')).to_be_hidden()
+        expect(phone.locator('#matchCode')).to_have_text(pc.locator('#pcCode').inner_text())
+        assert '#' not in phone.url
+        pc.locator('#declinePhone').click()
+        expect(phone.locator('#match')).to_be_hidden()
+        assert not pc.locator('#revoke').is_visible()
+        phone.goto(old)
+        expect(phone).to_have_url(remote+'/')
+        expect(phone.locator('#problem')).to_contain_text('ended')
+        new=qr_url()
+        assert new!=old
+        with phone.expect_request(remote+'/phone') as scan:
+            phone.goto(new)
+        expect(pc.locator('#phoneRequest')).to_be_visible()
+        reject('/phone',scan.value.post_data_buffer,401)
+        expect(phone.locator('#matchCode')).to_have_text(pc.locator('#pcCode').inner_text())
+        pc.locator('#acceptPhone').click()
         expect(phone.locator('#deviceCode')).to_be_visible()
         code=phone.locator('#deviceCode').inner_text().split()[-1]
         pc.locator('#settings').click()
@@ -85,9 +91,10 @@ def browser(folder):
         pc.locator('#options [data-close]').click()
         phone.locator('#forget').click()
         expect(pc.locator('#revoke')).to_be_hidden()
-        phone.reload()
-        with phone.expect_request(remote+'/api/reconnect') as signed:
-            phone.locator('#reconnect').click()
+        phone.goto(qr_url())
+        expect(pc.locator('#pairTitle')).to_have_text("Pair with Test Pixel?")
+        expect(phone.locator('#controller')).to_be_hidden()
+        pc.locator('#acceptPhone').click()
         expect(pc.locator('#online')).to_have_text('Test Pixel')
         pairs = phone.locator('#pairs')
         expect(pairs).to_be_checked()
@@ -108,37 +115,82 @@ def browser(folder):
         for width in [320,390,830,1080]:
             phone.set_viewport_size({'width':width,'height':740})
             assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
-        phone.locator('#go').click()
-        pc.locator('#approve:enabled').wait_for()
-        assert pc.locator('#preview').text_content()=='Sample text\nNext line'
-        expect(pc.locator('#description')).to_contain_text('Clears text after the cursor')
-        pc.locator('#deny').click()
-        pc.locator('#approval').wait_for(state='hidden')
-        assert phone.evaluate("Object.keys(localStorage).every(k=>k==='kf:prefs') && !JSON.stringify(localStorage).includes('Sample')")
+        packets=[]
+        phone.on("request",lambda req: packets.append(req.post_data_buffer) if req.url.endswith('/phone') else None)
+        # All commands after pairing come from the phone. The Rust test binary
+        # collects keystrokes in memory and checks both completed jobs.
+        go=phone.locator('#go')
+        expect(go).to_have_text('Start typing')
+        go.click()
+        expect(phone.locator('#live')).to_contain_text('Starting in')
+        expect(pc.locator('dialog[open]')).to_have_count(0)
+        assert packets and all(b'Sample text' not in p for p in packets)
+        phone.locator('#halt').click()
+        expect(phone.locator('#live')).to_have_text('Typing stopped')
+        for _ in range(5):
+            phone.locator('#less').click()
+        expect(phone.locator('#delay')).to_have_text('0 s')
+        phone.locator('[data-cps="5"]').click()
+        phone.locator('#text').fill('Phone typing works')
+        go.click()
+        expect(go).to_have_text('Pause', timeout=2400)
+        go.click()
+        expect(go).to_have_text('Resume')
+        expect(pc.locator('#state')).to_have_text('Paused')
+        go.click()
+        expect(phone.locator('#live')).to_have_text('Typing complete',timeout=9000)
+        phone.locator('#text').fill('Twice')
+        go.click()
+        expect(phone.locator('#info')).to_contain_text('5 / 5')
+        expect(phone.locator('#live')).to_have_text('Typing complete')
+        expect(pc.locator('dialog[open]')).to_have_count(0)
+        assert phone.evaluate("Object.keys(localStorage).every(k=>['kf:prefs','kf:browser'].includes(k)) && !JSON.stringify(localStorage).includes('Sample')")
         phone.locator('#forget').click()
         phone.locator('#login').wait_for()
         assert phone.locator('#text').input_value()==''
         assert not phone.locator('#items button').count()
-        try:
-            post('reconnect',signed.value.post_data_json)
-        except urllib.error.HTTPError as err:
-            assert err.code==401
-        else:
-            raise AssertionError("A consumed proof was accepted twice")
-        phone.locator('#reconnect').click()
+        phone.goto(qr_url())
+        pc.locator('#acceptPhone').click()
         expect(phone.locator('#controller')).to_be_visible()
         pc.locator('#settings').click()
         pc.locator('#phoneList button').click()
         expect(pc.locator('#phoneList button')).to_have_count(0)
         expect(phone.locator('#login')).to_be_visible()
-        phone.locator('#reconnect').click()
-        expect(phone.locator('#problem')).to_contain_text("could not reconnect")
         assert json.loads((folder/'phones.json').read_text())==[]
+        pc.locator('#options [data-close]').click()
+        phone.goto(qr_url())
+        expect(pc.locator('#phoneRequest')).to_be_visible()
+        phone.locator('#cancelScan').click()
+        expect(pc.locator('#phoneRequest')).to_be_hidden()
+        expect(pc.locator('#revoke')).to_be_hidden()
+        if os.getenv('KEYFLOW_TEST_APK'):
+            from companion import companion
+            companion(b,pc,remote,folder,errors)
+        pc.locator('#settings').click()
+        pc.locator('#access').uncheck()
+        expect(pc.locator('#local')).to_be_visible()
+        expect(pc.locator('#qr')).to_be_hidden()
+        pc.screenshot(path="target/qa/overview.png")
+        pc.locator('#toggleTheme').click()
+        pc.locator('#menu').click()
+        pc.locator('#open').click()
+        expect(pc.locator('#controller')).to_be_visible()
+        pc.screenshot(path="target/qa/editor.png")
+        pc.locator('#navHome').click()
+        # Local browser PINs remain independent from phone approval.
+        pc.locator('#regen').click()
+        expect(pc.locator('#pin')).to_have_text(re.compile(r'^\d{6}$'))
+        phone.goto(local)
+        phone.locator('#digits').fill(pc.locator('#pin').inner_text())
+        phone.locator('#pair button').click()
+        expect(phone.locator('#controller')).to_be_visible()
+        phone.locator('#forget').click()
+        expect(pc.locator('#revoke')).to_be_hidden()
         assert not errors,errors
         b.close()
-        print('Pairing, enrollment, signed reconnect, approval, responsive UI and revocation passed')
+        print('Pair once, stop countdown, direct typing, pause, resume, repeat, disconnect and revocation passed')
 
 
 if __name__=='__main__':
     mode,folder=sys.argv[1:]
-    {'certificate':certificate,'browser':browser}[mode](Path(folder))
+    browser(Path(folder))

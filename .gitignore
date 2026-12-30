@@ -6,6 +6,11 @@
 *.key
 *.pfx
 *.p12
+*.keystore
+*.jks
+*.dpapi
+*.apk
+*.apk.idsig
 __pycache__/
 .planning/
 .venv/
