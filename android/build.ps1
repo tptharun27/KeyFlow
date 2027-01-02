@@ -5,7 +5,7 @@ $root="$PWD\target\v3"
 $sdk=$env:ANDROID_HOME
 $tools="$sdk\build-tools\36.0.0"
 $lib="$sdk\platforms\android-36\android.jar"
-$dest="$PWD\dist\KeyFlow-3.0.0-Android.apk"
+$dest="$PWD\dist\KeyFlow-3.0.1-Android.apk"
 $stage=Join-Path $root ("apk-"+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path "$stage\classes","$stage\assets","$stage\dex","$PWD\dist" |Out-Null
 $zxing="$root\zxing.jar"

@@ -16,7 +16,7 @@ import org.json.*;
 
 final class Updates {
     private static final String repo="tptharun27/KeyFlow";
-    private static final String current="3.0.0";
+    private static final String current="3.0.1";
     private JSONObject asset;
     private String version;
     private byte[] load(String address,int max)throws Exception{

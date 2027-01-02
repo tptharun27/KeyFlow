@@ -1,4 +1,4 @@
-#define Version "3.0.0"
+#define Version "3.0.1"
 #define Product "KeyFlow"
 #define Bootstrap "MicrosoftEdgeWebview2Setup.exe"
 

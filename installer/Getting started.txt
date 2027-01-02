@@ -1,4 +1,4 @@
-KeyFlow 3.0.0 for Windows x64
+KeyFlow 3.0.1 for Windows x64
 
 Open KeyFlow from Start.
 Quit older copies first, including any old tray instance.
@@ -10,9 +10,9 @@ F8 stops a job. F9 pauses or resumes it. Keep the same window in focus.
 Enter can submit a command. Never use a terminal or a sensitive field.
 Code mode defaults to bracket cleanup. Only use it in an empty editor. It clears text to the right
 of the cursor on lines with opening brackets or quotes, including the last line.
-Code mode uses Escape to close suggestions and resets automatic indentation.
+Code mode closes suggestions with a temporary space and Backspace.
 Tabs become four spaces. Disable bracket cleanup if your editor pairs nothing.
-Use Enter in plain text editors or if Escape closes the editor.
+In full screen, place the cursor in the empty editor before starting.
 
 Pair a browser on this PC
 Select Open local browser. Enter the single-use PIN from the dashboard.

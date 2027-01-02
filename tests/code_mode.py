@@ -56,12 +56,13 @@ def setup(page, name):
 
 def replay(page, selector, actions, broken=False, unicode_input=False):
     page.evaluate("() => {ed.setValue(''); ed.focus()}")
-    for key, ms in actions:
-        if key == "Escape":
-            if page.evaluate("ed.getValue().trimEnd().endsWith('float')"):
-                page.evaluate("suggest()")
-                page.locator(selector).first.wait_for(state="visible", timeout=3000)
+    steps = iter(actions)
+    for key, ms in steps:
+        if key == "Space" and page.evaluate("ed.getValue().endsWith('float')"):
+            page.evaluate("suggest()")
+            page.locator(selector).first.wait_for(state="visible", timeout=3000)
             if broken:
+                assert next(steps)[0] == "Backspace"
                 continue
         if len(key) == 1 and unicode_input:
             page.keyboard.insert_text(key)
@@ -82,14 +83,25 @@ def main(cases):
             old = replay(page, selector, cases[1][1], broken=True)
             print(name, "without dismissal", repr(old), flush=True)
             assert old != cases[1][0], "Test failed to reproduce consumed Enter"
+            page.evaluate("""async () => {
+                window.escapeCount = 0;
+                document.addEventListener("keydown", e => {
+                    if (e.key === "Escape") window.escapeCount++;
+                }, true);
+                await document.documentElement.requestFullscreen();
+            }""")
+            assert page.evaluate("!!document.fullscreenElement")
             for source, actions in cases:
                 expected = "\n".join(line.replace("\t", "    ") if line.strip() else ""
                                      for line in source.split("\n"))
                 for unicode_input in (False, True):
                     actual = replay(page, selector, actions, unicode_input=unicode_input)
+                    assert page.evaluate("!!document.fullscreenElement && escapeCount === 0"), name
                     assert actual == expected, (name, unicode_input, list(
                         difflib.ndiff(expected.split("\n"), actual.split("\n"))))
-            print(name, "all fixtures matched", flush=True)
+            print(name, "all fullscreen fixtures matched", flush=True)
+            page.evaluate("document.exitFullscreen()")
+            assert replay(page, selector, cases[1][1]) == cases[1][0]
             page.close()
         browser.close()
 

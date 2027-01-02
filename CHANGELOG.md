@@ -1,5 +1,10 @@
 # KeyFlow Changelog
 
+## [3.0.1](https://github.com/tptharun27/KeyFlow/releases/tag/v3.0.1) - Full-screen editors
+
+- Fixed Code mode exiting browser full screen by dismissing completion suggestions without Esc. The fix runs on Windows and works with the v3.0.0 Android controller.
+- Added full-screen regression tests for Ace and Monaco with suggestions open and bracket cleanup on and off.
+
 ## [3.0.0](https://github.com/tptharun27/KeyFlow/releases/tag/v3.0.0) - Windows and Android
 
 - Scan the Windows QR code in the new Android companion. Compare the six digits and approve the connection once per session. No certificate setup is required.

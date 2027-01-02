@@ -39,7 +39,7 @@ foreach ($item in $pins.GetEnumerator()) {
     }
 }
 $version = (Get-Item dist\KeyFlow.exe).VersionInfo.ProductVersion
-if ($version -ne '3.0.0') {throw 'Update the installer version and notices before packaging another release.'}
+if ($version -ne '3.0.1') {throw 'Update the installer version and notices before packaging another release.'}
 if ((Get-FileHash 'dist\KeyFlow.exe').Hash -ne (Get-FileHash 'target\release\KeyFlow.exe').Hash) {
     throw 'The staged executable does not match the local release build.'
 }

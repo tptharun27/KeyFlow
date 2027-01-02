@@ -371,10 +371,16 @@ fn plan(
                 };
                 emit(stroke, Character { minimum_ms }, Some(position))?;
             }
-            // An accepted suggestion can consume Enter and leave Shift+Home
-            // on the source line. Dismiss suggestions even with trim off.
-            emit(Tap(VK_ESCAPE), Fixed(35), None)?;
-            if clean_pairs && line.contains(['(', '[', '{', '\'', '"', '\x60', '<']) {
+            let trim = clean_pairs && line.contains(['(', '[', '{', '\'', '"', '\x60', '<']);
+            // Esc exits browser full screen. A temporary space dismisses the
+            // suggestion before Enter, even when bracket cleanup is disabled.
+            if newline || trim {
+                // Ace updates the popup asynchronously. Give it a chance
+                // to close before restoring the text and checking focus again.
+                emit(Tap(VK_SPACE), Fixed(40), None)?;
+                emit(Tap(VK_BACK), Fixed(35), None)?;
+            }
+            if trim {
                 // v1.2.0's cleanup also applies at EOF, without adding Enter.
                 emit(Select(VK_END), Fixed(50), None)?;
                 emit(Tap(VK_SPACE), Fixed(25), None)?;
@@ -479,13 +485,13 @@ mod tests {
         })
         .unwrap();
         let reset = [Tap(VK_RETURN), Tap(VK_SPACE), Select(VK_HOME), Tap(VK_BACK)];
-        assert_eq!(&output[..2], &[Text('x'), Tap(VK_ESCAPE)]);
-        assert_eq!(output[2..10], reset.repeat(2));
-        assert_eq!(output[10..14], [Tap(VK_SPACE); 4]);
-        assert_eq!(
-            output[17..],
-            [Tap(VK_ESCAPE), Select(VK_END), Tap(VK_SPACE), Tap(VK_BACK)]
-        );
+        let dismiss = [Tap(VK_SPACE), Tap(VK_BACK)];
+        assert_eq!(output[0], Text('x'));
+        assert_eq!(output[1..3], dismiss);
+        assert_eq!(output[3..11], reset.repeat(2));
+        assert_eq!(output[11..15], [Tap(VK_SPACE); 4]);
+        assert_eq!(output[18..20], dismiss);
+        assert_eq!(output[20..], [Select(VK_END), Tap(VK_SPACE), Tap(VK_BACK)]);
         for mode in [Mode::Enter, Mode::Shift, Mode::Code] {
             output.clear();
             plan("f()\n", mode, false, |step, _, _| {
@@ -497,7 +503,7 @@ mod tests {
             if mode != Mode::Code {
                 assert_eq!(output, [Text('f'), Text('('), Text(')'), Text('\n')]);
             } else {
-                assert_eq!(output[3], Tap(VK_ESCAPE));
+                assert_eq!(output[3..5], dismiss);
             }
         }
         output.clear();
@@ -509,6 +515,27 @@ mod tests {
             .is_none()
         );
         assert_eq!(output.last(), Some(&Select(VK_END)));
+    }
+
+    #[test]
+    fn code_does_not_exit_fullscreen() {
+        for trim in [false, true] {
+            let mut keys = vec![];
+            let mut progress = vec![];
+            let text = "x: float\n\nf()\nlast";
+            plan(text, Mode::Code, trim, |stroke, _, count| {
+                keys.extend(stroke.events(Mode::Code).into_iter().map(|e| unsafe {
+                    let k = e.Anonymous.ki;
+                    (k.wVk, k.dwFlags)
+                }));
+                progress.extend(count);
+                Some(())
+            })
+            .unwrap();
+            assert!(!keys.iter().any(|&(vk, _)| vk == VK_ESCAPE));
+            assert_eq!(keys.last(), Some(&(0, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)));
+            assert_eq!(progress, (1..=text.chars().count()).collect::<Vec<_>>());
+        }
     }
 
     #[test]
@@ -534,7 +561,6 @@ mod tests {
                 let key = match step {
                     Stroke::Text(c) => c.to_string(),
                     Stroke::Tap(VK_RETURN) => "Enter".into(),
-                    Stroke::Tap(VK_ESCAPE) => "Escape".into(),
                     Stroke::Tap(VK_SPACE) => "Space".into(),
                     Stroke::Tap(VK_BACK) => "Backspace".into(),
                     Stroke::Select(VK_HOME) => "Shift+Home".into(),

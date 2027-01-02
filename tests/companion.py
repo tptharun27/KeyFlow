@@ -15,7 +15,7 @@ def companion(browser, pc, remote, folder, errors):
     classes.mkdir(exist_ok=True)
     subprocess.run(['javac', '--release', '8', '-cp', lib, '-d', classes,
                     source/'Decode.java', source/'Link.java', 'android/tests/Bridge.java'], check=True)
-    with zipfile.ZipFile('dist/KeyFlow-3.0.0-Android.apk') as package:
+    with zipfile.ZipFile('dist/KeyFlow-3.0.1-Android.apk') as package:
         assets = {name: package.read('assets/'+name) for name in ['index.html','app.js','cipher.js','style.css','mark.png']}
         for name in ('index.html','app.js','cipher.js','style.css'):
             assert assets[name]==(Path('web')/name).read_bytes(), 'Rebuild APK first'

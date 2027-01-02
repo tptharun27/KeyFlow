@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
-$setup = (Resolve-Path 'dist\KeyFlow-3.0.0-Windows-x64-Setup.exe').Path
+$setup = (Resolve-Path 'dist\KeyFlow-3.0.1-Windows-x64-Setup.exe').Path
 $root = Join-Path $PWD ('target\packaging\validation-' + [Guid]::NewGuid().ToString('N'))
 $dest = Join-Path $root 'KeyFlow'
 $registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{420891E5-4B07-4B25-8EBE-61DCF945B99E}_is1'
@@ -46,7 +46,7 @@ try {
             }
         }
         $entry = Get-ItemProperty -LiteralPath $registration
-        if ($entry.DisplayVersion -ne '3.0.0' -or $entry.InstallLocation.TrimEnd('\') -ne $dest) {
+        if ($entry.DisplayVersion -ne '3.0.1' -or $entry.InstallLocation.TrimEnd('\') -ne $dest) {
             throw 'Unexpected uninstaller registration'
         }
         if (-not (Test-Path -LiteralPath $shortcut)) {throw 'Missing Start menu shortcut'}

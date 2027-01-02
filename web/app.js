@@ -147,7 +147,7 @@ click("navSettings",()=>settings());
 click("navUpdate",()=>settings("updates"));
 $("pcSettings").hidden=$("pcBehavior").hidden=$("navHistory").hidden=$("navDevice").hidden=!desktop;
 $("navUpdate").hidden=$("updates").hidden=!(desktop||android);
-text("platform","KeyFlow 3.0.0 · "+(desktop?"Windows x64":android?"Android":"Browser"));
+text("platform","KeyFlow 3.0.1 · "+(desktop?"Windows x64":android?"Android":"Browser"));
 async function update(install){
  if(install&&(busy()||session||current.desktop?.phone)){
   text("updateMsg","Stop typing and disconnect before updating.");return;
@@ -506,7 +506,7 @@ function meta(){
  text("length",n.toLocaleString()+(n===1?" character · ":" characters · ")+lines+(lines===1?" line":" lines"));
  const code=S.mode==="code";
  const trim=code&&$("pairs").checked?(S.text.match(/^.*[(\[{"'\x60<]/gm)||[]).length:0;
- const overhead=code&&n ? .258*(lines-1)+.105*trim : 0;
+ const overhead=code&&n ? .298*(lines-1)+.105*trim : 0;
  const sec=Math.ceil(n/(code?Math.min(S.cps,143):S.cps)+overhead);
  text("estimate",n?"~"+(sec>59?Math.floor(sec/60)+"m ":"")+sec%60+"s":"");
  $("clean").disabled=$("clear").disabled=$("save").disabled=busy()||!n;
